@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Bay Leaf Godown</title>
+<meta name="theme-color" content="#1e3a5f">
+<link rel="manifest" href="manifest.json">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<style>
+:root{--navy:#1e3a5f;--leaf:#2f7d4f;--bg:#f3f5f8;--card:#fff;--ink:#16202c;--mut:#5d6b7a;--red:#b42318;--amb:#b54708;--line:#d8dee6}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{background:var(--navy);color:#fff;padding:12px 16px;position:sticky;top:0;z-index:5}
+header b{font-size:18px}header small{display:block;opacity:.8;font-size:13px}
+nav{display:flex;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:58px;z-index:4}
+nav button{flex:1;border:0;background:none;padding:12px 4px;font-size:14px;font-weight:600;color:var(--mut);border-bottom:3px solid transparent}
+nav button.on{color:var(--navy);border-bottom-color:var(--navy)}
+main{padding:12px;max-width:640px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:12px}
+h3{margin:0 0 8px;font-size:16px;color:var(--navy)}
+label{display:block;font-size:13px;color:var(--mut);margin:8px 0 3px}
+input,select,textarea{width:100%;font-size:16px;padding:10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.btn{display:inline-block;border:0;border-radius:8px;padding:12px 14px;font-size:16px;font-weight:600;background:var(--navy);color:#fff;min-height:44px}
+.btn.alt{background:#e7ecf3;color:var(--navy)}.btn.go{background:var(--leaf)}.btn.wide{width:100%}
+.scan{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end}
+.info{background:#f7f9fc;border-radius:8px;padding:10px;margin-top:8px;font-size:15px}
+.badge{display:inline-block;padding:2px 8px;border-radius:12px;font-size:13px;font-weight:700;color:#fff;background:var(--leaf)}
+.badge.red{background:var(--red)}.badge.amb{background:var(--amb)}.badge.gray{background:#667085}
+.warn{background:#fff1e6;border:1px solid #f5b07a;color:#7a2e0e;border-radius:8px;padding:8px;margin-top:8px;font-size:14px}
+.list .it{display:grid;grid-template-columns:1fr auto;gap:6px;border-top:1px solid var(--line);padding:8px 0;font-size:14px}
+.list .it:first-child{border-top:0}.x{border:0;background:none;color:var(--red);font-size:14px;font-weight:700;padding:8px}
+.tot{font-weight:700;margin:6px 0}
+.thumbs{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.thumbs img{width:72px;height:72px;object-fit:cover;border-radius:6px}
+#toast{position:fixed;left:12px;right:12px;bottom:16px;background:#16202c;color:#fff;padding:12px;border-radius:8px;display:none;z-index:9}
+.hide{display:none}
+.sl{height:14px;background:#e4e7ec;border-radius:7px;overflow:hidden;margin:6px 0 2px}.sl i{display:block;height:100%}
+#cam{position:fixed;inset:0;background:#000;z-index:8;display:flex;flex-direction:column}
+#cam.hide{display:none}
+#cam video{flex:1;width:100%;min-height:0;object-fit:cover}
+#cam .guide{position:absolute;left:10%;right:10%;top:35%;height:22%;border:3px solid #4ade80;border-radius:10px;pointer-events:none}
+#cam .cbar{display:flex;gap:8px;align-items:center;padding:12px;background:#111;color:#fff}#cam .cbar span{flex:1;font-size:15px}
+.ocr{background:#eef6ff;border:1px solid #b9d6f5;border-radius:8px;padding:8px;margin-top:8px;font-size:14px}
+</style>
+</head>
+<body>
+<header><b>Bay Leaf Godown</b><small id="who">Loading items…</small></header>
+<nav>
+  <button data-t="audit" class="on">Stock Audit</button>
+  <button data-t="pick">PO Picking</button>
+  <button data-t="disp">Dispatch</button>
+  <button data-t="set">Settings</button>
+</nav>
+<main>
+
+<!-- ============ STOCK AUDIT ============ -->
+<section id="audit">
+  <div class="card">
+    <div class="row">
+      <div><label>Audit ID</label><input id="a_id"></div>
+      <div><label>Rack / Location</label><input id="a_rack" placeholder="e.g. Rack A2"></div>
+    </div>
+  </div>
+  <div class="card" id="a_entry"></div>
+  <div class="card list"><h3>Counted in this audit</h3><div id="a_list"></div>
+    <div class="tot" id="a_tot"></div>
+    <button class="btn go wide" id="a_send">Save to Google Sheet</button>
+  </div>
+</section>
+
+<!-- ============ PO PICKING ============ -->
+<section id="pick" class="hide">
+  <div class="card">
+    <div class="row">
+      <div><label>PO No *</label><input id="p_po"></div>
+      <div><label>Party</label><input id="p_party" list="parties" placeholder="DMart / Reliance…"></div>
+    </div>
+    <datalist id="parties"><option>Avenue Supermarts (DMart)</option><option>Reliance Retail</option><option>Shubham K Mart</option><option>Apollo Healthco</option><option>Vishal Mega Mart</option><option>Apna Mart</option><option>Blinkit</option></datalist>
+  </div>
+  <div class="card" id="p_entry"></div>
+  <div class="card list"><h3>Picked for this PO</h3><div id="p_list"></div>
+    <div class="tot" id="p_tot"></div>
+    <button class="btn go wide" id="p_send">Save to Google Sheet</button>
+  </div>
+</section>
+
+<!-- ============ DISPATCH ============ -->
+<section id="disp" class="hide">
+  <div class="card">
+    <div class="row">
+      <div><label>PO / Invoice No</label><input id="d_po"></div>
+      <div><label>Party</label><input id="d_party" list="parties"></div>
+    </div>
+    <div class="row">
+      <div><label>Vehicle No *</label><input id="d_veh" placeholder="CG04 AB 1234"></div>
+      <div><label>Driver Name *</label><input id="d_drv"></div>
+    </div>
+    <div class="row">
+      <div><label>Driver Mobile</label><input id="d_mob" inputmode="tel"></div>
+      <div><label>Loader Name</label><input id="d_load"></div>
+    </div>
+    <label>Stock Verified By *</label><input id="d_ver">
+    <label>Current Location</label>
+    <div class="scan"><input id="d_loc" placeholder="Tap Get location" readonly><button class="btn alt" id="d_gps">Get location</button></div>
+    <label>Photos of loaded stock *</label>
+    <button class="btn alt wide" id="d_cam">Take photo</button>
+    <input type="file" id="d_file" accept="image/*" capture="environment" class="hide">
+    <div class="thumbs" id="d_thumbs"></div>
+    <label>Remarks</label><textarea id="d_rem" rows="2"></textarea>
+    <p style="font-size:13px;color:var(--mut)">Date and time are recorded automatically when you save.</p>
+    <button class="btn go wide" id="d_send">Save dispatch</button>
+  </div>
+</section>
+
+<!-- ============ SETTINGS ============ -->
+<section id="set" class="hide">
+  <div class="card">
+    <h3>Your name</h3>
+    <select id="s_staff"></select>
+    <label>Or type your name</label><input id="s_name">
+    <button class="btn wide" id="s_save" style="margin-top:10px">Save name</button>
+  </div>
+  <div class="card">
+    <h3>Item list</h3>
+    <p id="s_info" style="font-size:14px"></p>
+    <button class="btn alt wide" id="s_reload">Refresh items and batches</button>
+  </div>
+  <div class="card">
+    <h3>Camera</h3>
+    <label style="display:flex;gap:8px;align-items:center;color:var(--ink);font-size:15px"><input type="checkbox" id="s_auto" style="width:22px;height:22px"> Open the camera again after each Add (fast counting)</label>
+  </div>
+</section>
+</main>
+<div id="cam" class="hide"><video id="cv" playsinline muted autoplay></video><div class="guide"></div>
+<div class="cbar"><span id="cmsg">Point the camera at the barcode</span><button class="btn alt" id="cstop">Close</button></div></div>
+<div id="toast"></div>
+
+<script src="https://unpkg.com/@zxing/library@0.20.0/umd/index.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<script>
+{
+/* ---------- state ---------- */
+let M = {items: [], batches: [], staff: [], rules: [], today: ''};
+const byBc = {}, byName = {};
+const $ = id => document.getElementById(id);
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('bl_' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('bl_' + k, JSON.stringify(v)); } catch (e) {} }
+};
+let staff = store.get('staff', '');
+let auditList = store.get('audit', []);
+let pickList = store.get('pick', []);
+let photos = [];
+let geo = null;
+
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function toast(msg, ms) { const t = $('toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', ms || 3000); }
+const API_URL = 'https://script.google.com/macros/s/AKfycbxJaKxZjlI7fwaalW4q0N83wPVlSMpKKkeZYXLyWc3yQAn2hB08JzS4Cje9WAh1MF4psw/exec';
+function run(fn, arg) {
+  if (window.google && google.script && google.script.run) {   // opened through the Google link
+    return new Promise((res, rej) => google.script.run.withSuccessHandler(res).withFailureHandler(rej)[fn](arg));
+  }
+  return fetch(API_URL, {method: 'POST', headers: {'Content-Type': 'text/plain;charset=utf-8'},
+      body: JSON.stringify({fn, arg}), redirect: 'follow'})
+    .then(r => r.json())
+    .then(j => { if (!j.ok) throw new Error(j.error || 'Server error'); return j.data; });
+}
+function todayStr() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function parseD(s) { if (!s) return null; const m = String(s).match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; }
+function fmtD(s) { const d = parseD(s); return d ? String(d.getDate()).padStart(2, '0') + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + d.getFullYear() : '—'; }
+function expInfo(mfg, exp) {
+  const e = parseD(exp); if (!e) return {days: null, label: 'No expiry', cls: 'gray', pct: null};
+  const t = parseD(todayStr()); const days = Math.round((e - t) / 86400000);
+  const m = parseD(mfg); const pct = (m && e > m) ? Math.max(0, Math.round(100 * (e - t) / (e - m))) : null;
+  if (days < 0) return {days, label: 'EXPIRED', cls: 'red', pct};
+  if (days <= 30) return {days, label: days + ' days left', cls: 'red', pct};
+  if (days <= 90) return {days, label: days + ' days left', cls: 'amb', pct};
+  return {days, label: days + ' days left', cls: '', pct};
+}
+
+/* ---------- masters ---------- */
+function indexMasters() {
+  for (const k in byBc) delete byBc[k];
+  for (const k in byName) delete byName[k];
+  M.items.forEach(r => {
+    const key = r[0] || ('NAME:' + r[1].toLowerCase());
+    let it = byBc[key];
+    if (!it) { it = byBc[key] = {bc: r[0], name: r[1], brand: r[2], mrp: r[3], cs: r[4], life: r[5] || 0, rates: {}, stock: {}}; }
+    it.stock[r[3] || 0] = (it.stock[r[3] || 0] || 0) + (r[8] || 0);
+    if (r[3]) { it.rates[r[3]] = r[6] || 0; if (r[3] > it.mrp) it.mrp = r[3]; } // latest (highest) MRP as default
+    if (!it.cs && r[4]) it.cs = r[4]; if (!it.life && r[5]) it.life = r[5];
+    String(r[7] || '').split(',').map(x => x.trim()).filter(Boolean).forEach(a => { byBc[a] = it; });
+    byName[r[1].toLowerCase()] = it;
+  });
+  const dl = document.createElement('datalist'); dl.id = 'itemnames';
+  dl.innerHTML = [...new Set(M.items.map(r => r[1]))].map(n => '<option value="' + esc(n) + '">').join('');
+  const old = $('itemnames'); if (old) old.remove(); document.body.appendChild(dl);
+  $('s_staff').innerHTML = '<option value="">— select —</option>' + M.staff.map(s => '<option' + (s === staff ? ' selected' : '') + '>' + esc(s) + '</option>').join('');
+  $('s_info').textContent = M.items.length + ' items and ' + M.batches.length + ' batches loaded.';
+  showWho();
+}
+function batchesFor(bc) {
+  return M.batches.filter(b => b[0] === bc).map(b => ({batch: b[1], mfg: b[2], exp: b[3], mrp: b[4] || 0}))
+    .sort((a, b) => (a.exp || '9999') < (b.exp || '9999') ? -1 : 1);
+}
+function minPct(party) {
+  const rules = M.rules || [];
+  const p = String(party || '').toLowerCase();
+  const hit = p && rules.find(r => r[0].toLowerCase() !== 'default' && (p.includes(r[0].toLowerCase()) || r[0].toLowerCase().includes(p)));
+  const def = rules.find(r => r[0].toLowerCase() === 'default');
+  return hit ? hit[1] : (def ? def[1] : 0);
+}
+function stockText(it, onlyMrp) {
+  const st = (it && it.stock) || {}; const keys = Object.keys(st).filter(k => onlyMrp == null || +k === +onlyMrp);
+  if (!keys.length) return '';
+  const fmt = q => { q = Math.round(q); const cs = it.cs ? Math.floor(Math.abs(q) / it.cs) : 0;
+    return '<b>' + q + ' pcs</b>' + (cs ? ' (' + (q < 0 ? '-' : '') + cs + ' cs' + (Math.abs(q) % it.cs ? ' + ' + (Math.abs(q) % it.cs) : '') + ')' : ''); };
+  const label = esc((M.stockLabel || 'Stock').replace(/^Stock\s*/i, '').replace(/[()]/g, '')) || 'Vyapar';
+  return '<div style="font-size:14px;margin-top:4px">Closing stock ' + label + ': ' +
+    keys.sort((a, b) => b - a).map(k => (keys.length > 1 || onlyMrp == null ? '₹' + (+k) + ' → ' : '') + fmt(st[k])).join(' · ') + '</div>';
+}
+function shelfBar(pct, min, who) {
+  if (pct == null) return '<div style="font-size:13px;color:var(--mut)">Shelf life: enter MFG and expiry to see it</div>';
+  const col = pct < min ? 'var(--red)' : pct < min + 15 ? 'var(--amb)' : 'var(--leaf)';
+  return '<div class="sl"><i style="width:' + Math.min(100, pct) + '%;background:' + col + '"></i></div>' +
+    '<div style="font-size:14px">Shelf life left <b>' + pct + '%</b>' + (min ? ' · ' + esc(who) + ' needs min ' + min + '%' : '') + '</div>' +
+    (min && pct < min ? '<div class="warn">Shelf life below ' + min + '%: high chance of REJECTION at the store. Send a fresher batch.</div>' : '');
+}
+
+/* ---------- read MRP / MFG / Expiry / Batch from the pack photo ---------- */
+let ocrWorker = null;
+async function ocrText(canvas) {
+  if (!window.Tesseract) return '';
+  if (!ocrWorker) ocrWorker = await Tesseract.createWorker('eng');
+  const g = document.createElement('canvas'); g.width = canvas.width; g.height = canvas.height;
+  const x = g.getContext('2d'); x.filter = 'grayscale(1) contrast(1.6)'; x.drawImage(canvas, 0, 0);
+  const r = await ocrWorker.recognize(g);
+  return r.data.text || '';
+}
+const MON = {jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,sept:9,oct:10,nov:11,dec:12};
+function ymdStr(y, m, d) { return y + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0'); }
+function lastDay(y, m) { return new Date(y, m, 0).getDate(); }
+function fixY(y) { y = +y; return y < 100 ? 2000 + y : y; }
+function findDates(t) {
+  const out = [];
+  const push = (i, y, m, d, monthOnly) => {
+    y = fixY(y); m = +m; if (m < 1 || m > 12 || y < 2015 || y > 2045) return;
+    if (!monthOnly && (+d < 1 || +d > 31)) return;
+    out.push({i, y, m, d: monthOnly ? null : +d});
+  };
+  let r;
+  const a = /(\d{1,2})\s*[\/\.\-]\s*(\d{1,2})\s*[\/\.\-]\s*(\d{2,4})/g;          // 05/03/2026
+  while ((r = a.exec(t))) push(r.index, r[3], r[2], r[1]);
+  const b = /(\d{1,2})?\s*[\-\/\. ]?\s*(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEPT?|OCT|NOV|DEC)[A-Z]*\s*[\-\/\.' ]?\s*(\d{2,4})/gi; // 05 MAR 2026, MAR/26
+  while ((r = b.exec(t))) push(r.index, r[3], MON[r[2].toLowerCase()], r[1] || 1, !r[1]);
+  const c = /(?:^|[^\d\/\.\-])(\d{1,2})\s*[\/\.\-]\s*(20\d{2})(?![\/\.\-\d])/g;   // 03/2026
+  while ((r = c.exec(t))) push(r.index, r[2], r[1], 1, true);
+  return out.sort((p, q) => p.i - q.i);
+}
+function parseLabel(raw) {
+  const t = raw.replace(/\r/g, ' ').replace(/[|]/g, '1');
+  const res = {};
+  const mrp = t.match(/M\s*\.?\s*R\s*\.?\s*P[^0-9]{0,25}?(\d{1,5}(?:[\.,]\d{1,2})?)/i);
+  if (mrp) res.mrp = parseFloat(mrp[1].replace(',', '.'));
+  const bn = t.match(/(?:B\s*\.?\s*N(?:O)?|BATCH(?:\s*NO)?|LOT(?:\s*NO)?)\s*\.?\s*[:\-#]?\s*([A-Z0-9][A-Z0-9\-\/]{2,14})/i);
+  if (bn) res.batch = bn[1].toUpperCase();
+  const life = t.match(/BEST\s*BEFORE\s*(\d{1,2})\s*MONTHS?/i) || t.match(/(\d{1,2})\s*MONTHS?\s*FROM/i);
+  if (life) res.months = +life[1];
+  const dates = findDates(t);
+  const kw = (re) => { const m = []; let r; const g = new RegExp(re, 'gi'); while ((r = g.exec(t))) m.push(r.index); return m; };
+  const mk = kw('MFG|MFD|MANUF|PKD|PACKED|PKG|D\\.?O\\.?M|DATE OF MFG');
+  const ek = kw('EXP|USE\\s*BY|USE\\s*BEFORE|BEST\\s*BEFORE|B\\.?B\\.?');
+  const near = (d, ks) => ks.some(k => d.i >= k && d.i - k < 45);
+  let mfg = dates.find(d => near(d, mk)), exp = dates.find(d => near(d, ek) && d !== mfg);
+  if (!mfg && !exp && dates.length >= 2) { mfg = dates[0]; exp = dates[1]; }
+  else if (!mfg && exp) mfg = dates.find(d => d !== exp && d.i < exp.i);
+  else if (mfg && !exp) exp = dates.find(d => d !== mfg && d.i > mfg.i);
+  if (mfg) res.mfg = ymdStr(mfg.y, mfg.m, mfg.d || 1);
+  if (exp) res.exp = ymdStr(exp.y, exp.m, exp.d || lastDay(exp.y, exp.m));
+  return res;
+}
+function addMonths(ymd, months) {
+  const d = parseD(ymd); if (!d || !months) return '';
+  const e = new Date(d.getFullYear(), d.getMonth() + months, d.getDate() - 1);
+  return ymdStr(e.getFullYear(), e.getMonth() + 1, e.getDate());
+}
+async function loadMasters() {
+  const cached = store.get('masters', null);
+  if (cached) { M = cached; indexMasters(); }
+  try { M = await run('getMasters'); store.set('masters', M); indexMasters(); }
+  catch (e) { toast(cached ? 'Offline: using saved item list' : 'Could not load items: ' + e.message, 5000); }
+}
+function showWho() { $('who').textContent = (staff ? 'Staff: ' + staff : 'Set your name in Settings') + ' · ' + M.items.length + ' items'; }
+
+/* ---------- barcode from photo ---------- */
+function loadImg(file) {
+  return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(file); });
+}
+function scaled(img, max) {
+  const r = Math.min(1, max / Math.max(img.width, img.height));
+  const c = document.createElement('canvas'); c.width = Math.round(img.width * r); c.height = Math.round(img.height * r);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); return c;
+}
+async function decodeFile(file) {
+  const img = await loadImg(file);
+  return decodeCanvas(scaled(img, 1400));
+}
+async function decodeCanvas(c) {
+  if ('BarcodeDetector' in window) {
+    try { const r = await new BarcodeDetector().detect(c); if (r.length) return r[0].rawValue; } catch (e) {}
+  }
+  if (window.ZXing) {
+    const reader = new ZXing.BrowserMultiFormatReader();
+    const im2 = new Image(); im2.src = c.toDataURL('image/jpeg', 0.92);
+    await new Promise(r => im2.onload = r);
+    try { return (await reader.decodeFromImageElement(im2)).getText(); } catch (e) {}
+  }
+  return null;
+}
+
+/* ---------- live camera scanning ---------- */
+let camStream = null, camTimer = null, camBusy = false, liveBlocked = false;
+const autoReopen = () => $('s_auto').checked;
+function stopCam() {
+  clearInterval(camTimer); camTimer = null;
+  if (camStream) camStream.getTracks().forEach(t => t.stop());
+  camStream = null; $('cv').srcObject = null; $('cam').classList.add('hide');
+}
+function frameCanvas(v, max) {
+  const r = Math.min(1, max / Math.max(v.videoWidth, v.videoHeight));
+  const c = document.createElement('canvas'); c.width = Math.round(v.videoWidth * r); c.height = Math.round(v.videoHeight * r);
+  c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); return c;
+}
+async function liveDecode(v) {
+  if ('BarcodeDetector' in window) {
+    try { const r = await new BarcodeDetector().detect(v); return r.length ? r[0].rawValue : null; } catch (e) {}
+  }
+  if (window.ZXing && v.videoWidth) {
+    try {
+      const c = frameCanvas(v, 900);
+      const bmp = new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(c)));
+      return new ZXing.MultiFormatReader().decode(bmp).getText();
+    } catch (e) {}
+  }
+  return null;
+}
+async function startCam(onCode) {
+  if (liveBlocked || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return false;
+  try {
+    camStream = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'environment', width: {ideal: 1920}, height: {ideal: 1080}}});
+  } catch (e) { liveBlocked = true; return false; }
+  $('cam').classList.remove('hide'); $('cmsg').textContent = 'Point the camera at the barcode';
+  const v = $('cv'); v.srcObject = camStream; await v.play().catch(() => {});
+  camTimer = setInterval(async () => {
+    if (camBusy || !camStream) return; camBusy = true;
+    const code = await liveDecode(v);
+    camBusy = false;
+    if (code && camStream) {
+      if (navigator.vibrate) navigator.vibrate(120);
+      const shot = frameCanvas(v, 1600);
+      stopCam(); onCode(code, shot);
+    }
+  }, 300);
+  return true;
+}
+
+/* ---------- reusable scan + batch entry form ---------- */
+function entryForm(p, opts) {
+  const box = $(p + '_entry');
+  box.innerHTML =
+    '<h3>Scan product</h3>' +
+    '<div class="scan"><div><label>Barcode (photo of barcode + MRP/date area, or type)</label><input id="' + p + '_bc" inputmode="numeric"></div>' +
+    '<button class="btn" id="' + p + '_scan">Scan</button></div>' +
+    '<button class="btn alt wide" style="margin-top:8px" id="' + p + '_photo">Scan from a photo instead</button>' +
+    '<input type="file" id="' + p + '_file" accept="image/*" capture="environment" class="hide">' +
+    '<input type="file" id="' + p + '_lfile" accept="image/*" capture="environment" class="hide">' +
+    '<label>Or search item name</label><input id="' + p + '_nm" list="itemnames" placeholder="Type item name">' +
+    '<div id="' + p + '_info"></div>' +
+    '<div id="' + p + '_bwrap" class="hide">' +
+      '<button class="btn alt wide" style="margin-top:8px" id="' + p + '_label">Read MRP / MFG / Expiry from photo</button>' +
+      '<div id="' + p + '_ocr"></div>' +
+      '<label>MRP printed on pack (₹)</label><input id="' + p + '_mrp" inputmode="decimal" list="' + p + '_mrps">' +
+      '<datalist id="' + p + '_mrps"></datalist><div id="' + p + '_mrpinfo"></div>' +
+      '<label>Batch</label><select id="' + p + '_batch"></select>' +
+      '<div id="' + p + '_newb" class="hide"><label>Batch no (optional)</label><input id="' + p + '_bno">' +
+      '<div class="row"><div><label>MFG / PKD date (optional)</label><input type="date" id="' + p + '_mfg"></div>' +
+      '<div><label>Expiry date (optional)</label><input type="date" id="' + p + '_exp"></div></div></div>' +
+      '<div id="' + p + '_exinfo"></div>' +
+      '<div class="row"><div><label>Cases</label><input id="' + p + '_cs" inputmode="numeric" placeholder="0"></div>' +
+      '<div><label>Loose pcs</label><input id="' + p + '_pc" inputmode="numeric" placeholder="0"></div></div>' +
+      '<div class="tot" id="' + p + '_qty"></div>' +
+      '<label>Remarks</label><input id="' + p + '_rm" placeholder="damaged, leaking, etc.">' +
+      '<button class="btn go wide" style="margin-top:10px" id="' + p + '_add">Add</button>' +
+    '</div>';
+  let cur = null;
+  const show = item => {
+    cur = item;
+    $(p + '_ocr').innerHTML = '';
+    if (!item) { $(p + '_info').innerHTML = ''; $(p + '_bwrap').classList.add('hide'); return; }
+    const mrps = Object.keys(item.rates || {}).map(Number).sort((a, b) => b - a);
+    $(p + '_info').innerHTML = '<div class="info"><b>' + esc(item.name || 'New item') + '</b><br>' + esc(item.brand || '') +
+      (mrps.length ? ' · MRPs: ₹' + mrps.join(', ₹') : '') + (item.cs ? ' · Case ' + esc(item.cs) + ' pcs' : '') +
+      (item.life ? ' · Shelf life ' + esc(item.life) + ' months' : '') +
+      stockText(item) +
+      (item.unknown ? '<div class="warn">Not in Item Master. Type the item name above, it will be saved with this barcode.</div>' : '') + '</div>';
+    $(p + '_mrps').innerHTML = mrps.map(m => '<option value="' + m + '">').join('');
+    const bs = batchesFor(item.bc);
+    $(p + '_batch').innerHTML = bs.map((b, i) => {
+      const x = expInfo(b.mfg, b.exp);
+      return '<option value="' + i + '">' + esc(b.batch) + (b.mrp ? ' · ₹' + b.mrp : '') + ' · Exp ' + fmtD(b.exp) + ' · ' + x.label + (i === 0 ? ' (oldest)' : '') + '</option>';
+    }).join('') + '<option value="new">' + (bs.length ? '+ New batch / no batch' : 'No batch / enter dates (optional)') + '</option>';
+    $(p + '_batch').value = bs.length ? '0' : 'new';
+    $(p + '_bwrap').classList.remove('hide');
+    ['_bno', '_mfg', '_exp', '_cs', '_pc', '_rm'].forEach(s => $(p + s).value = '');
+    $(p + '_mrp').value = (bs[0] && bs[0].mrp) || item.mrp || '';
+    onBatch(); qtyCalc();
+  };
+  const selBatch = () => {
+    const v = $(p + '_batch').value;
+    if (v === 'new') return {batch: $(p + '_bno').value.trim().toUpperCase(), mfg: $(p + '_mfg').value, exp: $(p + '_exp').value, isNew: true};
+    return Object.assign({isNew: false}, batchesFor(cur.bc)[+v]);
+  };
+  const onMrp = () => {
+    const m = parseFloat($(p + '_mrp').value); const rates = (cur && cur.rates) || {};
+    let h = '';
+    if (m && rates[m] !== undefined) h = (rates[m] ? '<div style="font-size:14px;margin-top:4px">Landing rate at ₹' + m + ' MRP: <b>₹' + rates[m] + '</b></div>' : '') + stockText(cur, m);
+    else if (m && Object.keys(rates).length) h = '<div class="warn">MRP ₹' + m + ' is not in the Item Master for this item. Check the MRP and the landing rate before billing.</div>';
+    $(p + '_mrpinfo').innerHTML = h;
+  };
+  const onBatch = () => {
+    const isNew = $(p + '_batch').value === 'new';
+    $(p + '_newb').classList.toggle('hide', !isNew);
+    if (isNew && !$(p + '_exp').value && $(p + '_mfg').value && cur.life) $(p + '_exp').value = addMonths($(p + '_mfg').value, cur.life);
+    const b = selBatch();
+    if (!isNew && b.mrp) $(p + '_mrp').value = b.mrp;
+    onMrp();
+    const x = expInfo(b.mfg, b.exp);
+    const party = opts.fifo ? $('p_party').value.trim() : '';
+    const min = minPct(party);
+    let h = '<div class="info"><span class="badge ' + x.cls + '">' + x.label + '</span> Exp ' + fmtD(b.exp) +
+      shelfBar(x.pct, min, party || 'Store') + '</div>';
+    if (opts.fifo) {
+      const bs = batchesFor(cur.bc).filter(z => !z.exp || expInfo(z.mfg, z.exp).days >= 0);
+      const oldest = bs[0];
+      if (x.days != null && x.days < 0) h += '<div class="warn">This batch is EXPIRED. Do not dispatch.</div>';
+      else if (oldest && b.batch && oldest.batch !== b.batch && (oldest.exp || '') < (b.exp || '')) h += '<div class="warn">FIFO: pick batch <b>' + esc(oldest.batch) + '</b> (Exp ' + fmtD(oldest.exp) + ') first.</div>';
+    }
+    $(p + '_exinfo').innerHTML = h;
+  };
+  const applyLabel = L => {
+    if (!cur) return;
+    const got = [];
+    if (L.mrp) { $(p + '_mrp').value = L.mrp; got.push('MRP ₹' + L.mrp); }
+    if (L.months && !cur.life) cur.life = L.months;
+    const match = L.batch && batchesFor(cur.bc).findIndex(b => b.batch.toUpperCase() === L.batch);
+    if (L.batch && match >= 0) { $(p + '_batch').value = String(match); got.push('Batch ' + L.batch + ' (already known)'); }
+    else if (L.batch || L.mfg || L.exp) {
+      $(p + '_batch').value = 'new';
+      if (L.batch) { $(p + '_bno').value = L.batch; got.push('Batch ' + L.batch); }
+      if (L.mfg) { $(p + '_mfg').value = L.mfg; got.push('MFG ' + fmtD(L.mfg)); }
+      if (L.exp) { $(p + '_exp').value = L.exp; got.push('Exp ' + fmtD(L.exp)); }
+      else if (L.mfg && cur.life) { $(p + '_exp').value = addMonths(L.mfg, cur.life); got.push('Exp ' + fmtD($(p + '_exp').value) + ' (from ' + cur.life + ' months shelf life)'); }
+    }
+    $(p + '_ocr').innerHTML = '<div class="ocr">' + (got.length ? 'Read from photo: <b>' + got.map(esc).join(' · ') + '</b><br>Check these against the pack before adding.'
+      : 'Could not read MRP or dates. Take a closer photo of the printed date area, or type them.') + '</div>';
+    onBatch();
+  };
+  const readLabel = async canvas => {
+    $(p + '_ocr').innerHTML = '<div class="ocr">Reading MRP and dates… (first time takes longer)</div>';
+    try { applyLabel(parseLabel(await ocrText(canvas))); }
+    catch (e) { $(p + '_ocr').innerHTML = '<div class="ocr">Label reading not available right now. Type the details.</div>'; }
+  };
+  const qty = () => (parseInt($(p + '_cs').value) || 0) * (cur && cur.cs || 0) + (parseInt($(p + '_pc').value) || 0);
+  const qtyCalc = () => { $(p + '_qty').textContent = 'Total: ' + qty() + ' pcs' + (cur && !cur.cs ? ' (no case size in master: use loose pcs)' : ''); };
+  const lookup = bc => {
+    bc = String(bc || '').trim(); if (!bc) return false;
+    $(p + '_bc').value = bc;
+    show(byBc[bc] || {bc, name: '', brand: '', mrp: '', cs: 0, life: 0, rates: {}, unknown: true});
+    return true;
+  };
+  $(p + '_bc').addEventListener('change', e => lookup(e.target.value));
+  $(p + '_nm').addEventListener('change', e => {
+    const it = byName[e.target.value.toLowerCase()];
+    if (it) {
+      if (cur && cur.unknown && cur.bc && cur.bc !== it.bc) learn(cur.bc, it);
+      $(p + '_bc').value = it.bc || ''; show(it);
+    }
+    else if (cur && cur.unknown) { cur.name = e.target.value.trim(); show(cur); }
+  });
+  // remember a scanned barcode for an item picked by name, so it matches next time
+  const learn = (bc, it, mrp) => {
+    byBc[bc] = it; if (!it.bc) it.bc = bc;
+    run('linkBarcode', {barcode: bc, item: it.name, brand: it.brand, mrp: mrp || it.mrp, staff})
+      .then(r => toast(r === 'exists' ? 'Barcode already known' : 'Barcode ' + bc + ' saved for ' + it.name, 2500))
+      .catch(() => toast('Could not save the barcode now (check internet). It will work after you add it in the Sheet.', 4000));
+  };
+  const onLive = (code, shot) => { toast('Scanned ' + code, 1500); lookup(code); readLabel(shot); };
+  const liveScan = async () => {
+    const ok = await startCam(onLive);
+    if (!ok) { toast('Live camera is not allowed on this phone or link. Taking a photo instead.', 3500); $(p + '_file').click(); }
+  };
+  $(p + '_scan').addEventListener('click', liveScan);
+  $(p + '_photo').addEventListener('click', () => $(p + '_file').click());
+  $(p + '_label').addEventListener('click', () => $(p + '_lfile').click());
+  $(p + '_file').addEventListener('change', async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    toast('Reading barcode…');
+    const c = scaled(await loadImg(f), 1600);
+    const code = await decodeCanvas(c).catch(() => null);
+    if (code) { toast('Scanned ' + code, 1500); lookup(code); readLabel(c); }
+    else toast('Barcode not readable. Hold the phone closer, keep it steady, or type it.', 4500);
+  });
+  $(p + '_lfile').addEventListener('change', async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f || !cur) return;
+    readLabel(scaled(await loadImg(f), 1600));
+  });
+  $(p + '_batch').addEventListener('change', onBatch);
+  $(p + '_mrp').addEventListener('change', onMrp);
+  ['_mfg', '_exp', '_bno'].forEach(s => $(p + s).addEventListener('change', onBatch));
+  ['_cs', '_pc'].forEach(s => $(p + s).addEventListener('input', qtyCalc));
+  if (opts.fifo) $('p_party').addEventListener('change', () => { if (cur) onBatch(); });
+  $(p + '_add').addEventListener('click', () => {
+    if (!staff) return toast('Set your name in Settings first');
+    if (!cur) return toast('Scan a product first');
+    if (!cur.name) return toast('Type the item name');
+    const b = selBatch();
+    const mrp = parseFloat($(p + '_mrp').value) || 0;
+    if (!mrp) return toast('Enter the MRP printed on the pack');
+    const q = qty(); if (q <= 0) return toast('Enter quantity');
+    const x = expInfo(b.mfg, b.exp);
+    if (opts.fifo && x.days != null && x.days < 0) return toast('Expired batch cannot be picked', 4000);
+    const row = {barcode: cur.bc, item: cur.name, brand: cur.brand, mrp, batch: b.batch, mfg: b.mfg || '', exp: b.exp || '',
+      pct: x.pct, qty: q, remarks: $(p + '_rm').value.trim(), newBatch: b.isNew, staff};
+    if (b.isNew) M.batches.push([cur.bc, b.batch, b.mfg || '', b.exp || '', mrp]);
+    if (cur.unknown && cur.bc && !cur.learned) {   // brand-new item: add it to the Item Master
+      cur.learned = true; cur.unknown = false; cur.rates = {}; cur.rates[mrp] = 0; cur.mrp = mrp;
+      byName[cur.name.toLowerCase()] = cur; learn(cur.bc, cur, mrp);
+    }
+    opts.onAdd(row, b);
+    show(null); $(p + '_bc').value = ''; $(p + '_nm').value = ''; toast('Added ' + q + ' pcs', 1500);
+    if (autoReopen() && !liveBlocked) setTimeout(liveScan, 400);
+  });
+}
+
+/* ---------- audit ---------- */
+$('a_id').value = store.get('auditId', 'AUD-' + todayStr());
+$('a_rack').value = store.get('rack', '');
+$('a_id').addEventListener('change', e => store.set('auditId', e.target.value.trim()));
+$('a_rack').addEventListener('change', e => store.set('rack', e.target.value.trim()));
+function drawAudit() {
+  $('a_list').innerHTML = auditList.length ? auditList.map((r, i) => {
+    const x = expInfo(r.mfg, r.exp);
+    return '<div class="it"><div><b>' + esc(r.item) + '</b> · MRP ₹' + esc(r.mrp) + '<br>Batch ' + esc(r.batch || '—') + ' · Exp ' + fmtD(r.exp) +
+      ' <span class="badge ' + x.cls + '">' + x.label + '</span>' + (x.pct != null ? ' · ' + x.pct + '% life' : '') + '<br>' + esc(r.rack) + ' · <b>' + r.qty + ' pcs</b></div>' +
+      '<button class="x" data-i="' + i + '">Remove</button></div>';
+  }).join('') : '<p style="color:var(--mut)">Nothing counted yet.</p>';
+  $('a_tot').textContent = auditList.length ? auditList.length + ' lines · ' + auditList.reduce((s, r) => s + r.qty, 0) + ' pcs' : '';
+  store.set('audit', auditList);
+}
+$('a_list').addEventListener('click', e => { if (e.target.dataset.i != null) { auditList.splice(+e.target.dataset.i, 1); drawAudit(); } });
+entryForm('a', {fifo: false, onAdd: row => {
+  row.auditId = $('a_id').value.trim() || 'AUD-' + todayStr(); row.rack = $('a_rack').value.trim();
+  auditList.unshift(row); drawAudit();
+}});
+$('a_send').addEventListener('click', async () => {
+  if (!auditList.length) return toast('Nothing to save');
+  $('a_send').disabled = true; toast('Saving…', 20000);
+  try { const n = await run('saveAudit', auditList); auditList = []; drawAudit(); toast(n + ' lines saved to Google Sheet'); }
+  catch (e) { toast('Not saved (kept on phone). Check internet and try again. ' + e.message, 6000); }
+  $('a_send').disabled = false;
+});
+
+/* ---------- picking ---------- */
+$('p_po').value = store.get('po', ''); $('p_party').value = store.get('party', '');
+$('p_po').addEventListener('change', e => store.set('po', e.target.value.trim()));
+$('p_party').addEventListener('change', e => store.set('party', e.target.value.trim()));
+function drawPick() {
+  $('p_list').innerHTML = pickList.length ? pickList.map((r, i) =>
+    '<div class="it"><div><b>' + esc(r.item) + '</b> · MRP ₹' + esc(r.mrp) + '<br>Batch ' + esc(r.batch || '—') + ' · Exp ' + fmtD(r.exp) +
+    (r.pct != null ? ' · ' + r.pct + '% life' + (r.pct < minPct(r.party || $('p_party').value) ? ' <span class="badge red">Rejection risk</span>' : '') : '') + (r.fifoOk ? '' : ' <span class="badge amb">Not FIFO</span>') + '<br><b>' + r.qty + ' pcs</b></div>' +
+    '<button class="x" data-i="' + i + '">Remove</button></div>').join('') : '<p style="color:var(--mut)">Nothing picked yet.</p>';
+  $('p_tot').textContent = pickList.length ? pickList.length + ' lines · ' + pickList.reduce((s, r) => s + r.qty, 0) + ' pcs' : '';
+  store.set('pick', pickList);
+}
+$('p_list').addEventListener('click', e => { if (e.target.dataset.i != null) { pickList.splice(+e.target.dataset.i, 1); drawPick(); } });
+entryForm('p', {fifo: true, onAdd: (row, b) => {
+  const valid = batchesFor(row.barcode).filter(z => !z.exp || expInfo(z.mfg, z.exp).days >= 0);
+  row.fifoOk = !valid.length || valid[0].batch === b.batch || (valid[0].exp || '') >= (b.exp || '');
+  const same = pickList.find(r => r.barcode === row.barcode && r.batch === row.batch && r.mrp === row.mrp);
+  if (same) { same.qty += row.qty; if (row.remarks) same.remarks = row.remarks; } else pickList.unshift(row);
+  drawPick();
+}});
+$('p_send').addEventListener('click', async () => {
+  const po = $('p_po').value.trim();
+  if (!po) return toast('Enter PO No');
+  if (!pickList.length) return toast('Nothing to save');
+  pickList.forEach(r => { r.po = po; r.party = $('p_party').value.trim(); });
+  $('p_send').disabled = true; toast('Saving…', 20000);
+  try { const n = await run('savePicking', pickList); pickList = []; drawPick(); toast(n + ' lines saved for PO ' + po); }
+  catch (e) { toast('Not saved (kept on phone). Try again. ' + e.message, 6000); }
+  $('p_send').disabled = false;
+});
+
+/* ---------- dispatch ---------- */
+$('d_gps').addEventListener('click', () => {
+  if (!navigator.geolocation) return toast('Location not available on this phone');
+  $('d_loc').value = 'Getting location…';
+  navigator.geolocation.getCurrentPosition(pos => {
+    geo = {lat: pos.coords.latitude.toFixed(6), lng: pos.coords.longitude.toFixed(6)};
+    $('d_loc').value = geo.lat + ', ' + geo.lng;
+  }, err => { geo = null; $('d_loc').value = ''; toast('Location blocked. Allow location for Chrome and try again.', 5000); },
+  {enableHighAccuracy: true, timeout: 15000});
+});
+$('d_cam').addEventListener('click', () => $('d_file').click());
+$('d_file').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  const c = scaled(await loadImg(f), 1280);
+  const url = c.toDataURL('image/jpeg', 0.72);
+  photos.push(url); drawThumbs();
+});
+function drawThumbs() {
+  $('d_thumbs').innerHTML = photos.map((u, i) => '<img src="' + u + '" data-i="' + i + '" alt="Photo ' + (i + 1) + '">').join('') +
+    (photos.length ? '<p style="font-size:13px;width:100%;margin:4px 0">' + photos.length + ' photo(s). Tap a photo to remove it.</p>' : '');
+}
+$('d_thumbs').addEventListener('click', e => { if (e.target.dataset.i != null) { photos.splice(+e.target.dataset.i, 1); drawThumbs(); } });
+$('d_send').addEventListener('click', async () => {
+  const v = id => $(id).value.trim();
+  if (!v('d_veh') || !v('d_drv') || !v('d_ver')) return toast('Vehicle, driver and verified-by are required');
+  if (!photos.length) return toast('Take at least one photo of the loaded stock');
+  if (!geo) toast('Saving without location', 2000);
+  $('d_send').disabled = true; toast('Uploading photos…', 60000);
+  try {
+    const r = await run('saveDispatch', {po: v('d_po'), party: v('d_party'), vehicle: v('d_veh'), driver: v('d_drv'),
+      driverMobile: v('d_mob'), loader: v('d_load'), verifiedBy: v('d_ver'), lat: geo && geo.lat, lng: geo && geo.lng,
+      remarks: v('d_rem'), photos: photos.map(u => ({data: u.split(',')[1]}))});
+    toast('Dispatch ' + r.id + ' saved with ' + r.photos + ' photo(s)', 5000);
+    photos = []; drawThumbs(); geo = null;
+    ['d_po', 'd_party', 'd_veh', 'd_drv', 'd_mob', 'd_load', 'd_loc', 'd_rem'].forEach(id => $(id).value = '');
+  } catch (e) { toast('Not saved. Check internet and try again. ' + e.message, 6000); }
+  $('d_send').disabled = false;
+});
+
+/* ---------- settings + tabs ---------- */
+$('s_save').addEventListener('click', () => {
+  staff = $('s_name').value.trim() || $('s_staff').value; store.set('staff', staff); showWho();
+  if (!$('d_ver').value) $('d_ver').value = staff; toast(staff ? 'Saved: ' + staff : 'Name cleared');
+});
+$('s_reload').addEventListener('click', loadMasters);
+$('cstop').addEventListener('click', stopCam);
+$('s_auto').checked = store.get('auto', true);
+$('s_auto').addEventListener('change', e => store.set('auto', e.target.checked));
+document.querySelector('nav').addEventListener('click', e => {
+  const t = e.target.dataset.t; if (!t) return;
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b === e.target));
+  ['audit', 'pick', 'disp', 'set'].forEach(s => $(s).classList.toggle('hide', s !== t));
+});
+
+$('d_ver').value = staff;
+drawAudit(); drawPick(); loadMasters();
+if (!staff) setTimeout(() => toast('Welcome! Set your name in Settings first.', 4000), 800);
+}
+</script>
+</body>
+</html>
