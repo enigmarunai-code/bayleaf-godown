@@ -13,7 +13,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-ap
 header{background:var(--navy);color:#fff;padding:12px 16px;position:sticky;top:0;z-index:5}
 header b{font-size:18px}header small{display:block;opacity:.8;font-size:13px}
 nav{display:flex;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:58px;z-index:4}
-nav button{flex:1;border:0;background:none;padding:12px 4px;font-size:14px;font-weight:600;color:var(--mut);border-bottom:3px solid transparent}
+nav button{flex:1;border:0;background:none;padding:12px 2px;font-size:13px;font-weight:600;color:var(--mut);border-bottom:3px solid transparent}
 nav button.on{color:var(--navy);border-bottom-color:var(--navy)}
 main{padding:12px;max-width:640px;margin:0 auto}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:12px}
@@ -40,6 +40,13 @@ input,select,textarea{width:100%;font-size:16px;padding:10px;border:1px solid va
 #cam video{flex:1;width:100%;min-height:0;object-fit:cover}
 #cam .guide{position:absolute;left:10%;right:10%;top:35%;height:22%;border:3px solid #4ade80;border-radius:10px;pointer-events:none}
 #cam .cbar{display:flex;gap:8px;align-items:center;padding:12px;background:#111;color:#fff}#cam .cbar span{flex:1;font-size:15px}
+.shots{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:6px}
+.shot{position:relative;aspect-ratio:1;border:2px dashed var(--line);border-radius:8px;background:#f7f9fc;display:flex;align-items:center;justify-content:center;text-align:center;font-size:11px;color:var(--mut);padding:2px;overflow:hidden}
+.shot.ok{border-style:solid;border-color:var(--leaf)}.shot img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.shot b{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.55);color:#fff;font-size:10px;font-weight:600;padding:2px}
+.vthumbs{display:flex;gap:6px;margin-top:6px}.vthumbs img{width:64px;height:64px;object-fit:cover;border-radius:6px;border:1px solid var(--line)}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.seg button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:10px 4px;font-size:14px;font-weight:600;color:var(--ink);min-height:44px}
+.seg button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
 .ocr{background:#eef6ff;border:1px solid #b9d6f5;border-radius:8px;padding:8px;margin-top:8px;font-size:14px}
 </style>
 </head>
@@ -48,6 +55,7 @@ input,select,textarea{width:100%;font-size:16px;padding:10px;border:1px solid va
 <nav>
   <button data-t="audit" class="on">Stock Audit</button>
   <button data-t="pick">PO Picking</button>
+  <button data-t="ver">Verify Item</button>
   <button data-t="disp">Dispatch</button>
   <button data-t="set">Settings</button>
 </nav>
@@ -81,6 +89,41 @@ input,select,textarea{width:100%;font-size:16px;padding:10px;border:1px solid va
   <div class="card list"><h3>Picked for this PO</h3><div id="p_list"></div>
     <div class="tot" id="p_tot"></div>
     <button class="btn go wide" id="p_send">Save to Google Sheet</button>
+  </div>
+</section>
+
+<!-- ============ VERIFY ITEM ============ -->
+<section id="ver" class="hide">
+  <div class="card">
+    <h3>Scan product to verify</h3>
+    <div class="scan"><div><label>Barcode</label><input id="v_bc" inputmode="numeric"></div><button class="btn" id="v_scan">Scan</button></div>
+    <button class="btn alt wide" style="margin-top:8px" id="v_photo">Scan from a photo instead</button>
+    <input type="file" id="v_file" accept="image/*" capture="environment" class="hide">
+    <label>Or search item name</label><input id="v_nm" list="itemnames" placeholder="Type item name">
+    <div id="v_info"></div>
+  </div>
+  <div class="card hide" id="v_form">
+    <h3>1. Is the barcode correct for this item?</h3>
+    <div class="seg" id="v_ok"><button data-v="Yes">Yes, correct</button><button data-v="No">No, wrong item</button><button data-v="New">New item</button></div>
+    <div id="v_okhint" style="font-size:13px;color:var(--mut);margin-top:6px"></div>
+    <h3 style="margin-top:14px">2. What is printed on the pack</h3>
+    <label>Actual product name on pack</label><input id="v_name">
+    <div class="row">
+      <div><label>Actual grammage / size</label><input id="v_gram" inputmode="decimal" placeholder="e.g. 500"></div>
+      <div><label>Unit</label><select id="v_unit"><option>g</option><option>kg</option><option>ml</option><option>L</option><option>pcs</option><option>sachets</option></select></div>
+    </div>
+    <div class="row">
+      <div><label>MRP on pack (₹)</label><input id="v_mrp" inputmode="decimal"></div>
+      <div><label>Pcs per box / case</label><input id="v_box" inputmode="numeric"></div>
+    </div>
+    <label>Remarks</label><input id="v_rm" placeholder="new pack design, name differs from Vyapar, etc.">
+    <h3 style="margin-top:14px">3. Product photos (tap each box)</h3>
+    <div class="shots" id="v_pp"></div>
+    <h3 style="margin-top:14px">4. Box / carton photos</h3>
+    <div class="shots" id="v_bp"></div>
+    <input type="file" id="v_shotfile" accept="image/*" capture="environment" class="hide">
+    <p style="font-size:13px;color:var(--mut)">Tap a filled photo to retake it. Photos are saved in Google Drive, and the first product and box photo will show whenever this item is scanned.</p>
+    <button class="btn go wide" id="v_send">Save verification</button>
   </div>
 </section>
 
@@ -196,8 +239,20 @@ function indexMasters() {
   dl.innerHTML = [...new Set(M.items.map(r => r[1]))].map(n => '<option value="' + esc(n) + '">').join('');
   const old = $('itemnames'); if (old) old.remove(); document.body.appendChild(dl);
   $('s_staff').innerHTML = '<option value="">— select —</option>' + M.staff.map(s => '<option' + (s === staff ? ' selected' : '') + '>' + esc(s) + '</option>').join('');
+  indexVerified();
   $('s_info').textContent = M.items.length + ' items and ' + M.batches.length + ' batches loaded.';
   showWho();
+}
+const VER = {};
+function indexVerified() {
+  for (const k in VER) delete VER[k];
+  (M.verified || []).forEach(v => { VER[v[0]] = {name: v[1], gram: v[2], box: v[3], p: v[4], x: v[5]}; });
+}
+const thumb = id => id ? '<img src="https://drive.google.com/thumbnail?id=' + encodeURIComponent(id) + '&sz=w200" alt="" loading="lazy">' : '';
+function verText(bc) {
+  const v = VER[bc]; if (!v) return '';
+  return '<div style="font-size:14px;margin-top:4px;color:var(--leaf)"><b>✓ Verified:</b> ' + esc(v.name) + (v.gram ? ' · ' + esc(v.gram) : '') +
+    (v.box ? ' · box ' + v.box + ' pcs' : '') + '</div>' + ((v.p || v.x) ? '<div class="vthumbs">' + thumb(v.p) + thumb(v.x) + '</div>' : '');
 }
 function batchesFor(bc) {
   return M.batches.filter(b => b[0] === bc).map(b => ({batch: b[1], mfg: b[2], exp: b[3], mrp: b[4] || 0}))
@@ -401,7 +456,7 @@ function entryForm(p, opts) {
     $(p + '_info').innerHTML = '<div class="info"><b>' + esc(item.name || 'New item') + '</b><br>' + esc(item.brand || '') +
       (mrps.length ? ' · MRPs: ₹' + mrps.join(', ₹') : '') + (item.cs ? ' · Case ' + esc(item.cs) + ' pcs' : '') +
       (item.life ? ' · Shelf life ' + esc(item.life) + ' months' : '') +
-      stockText(item) +
+      stockText(item) + verText(item.bc) +
       (item.unknown ? '<div class="warn">Not in Item Master. Type the item name above, it will be saved with this barcode.</div>' : '') + '</div>';
     $(p + '_mrps').innerHTML = mrps.map(m => '<option value="' + m + '">').join('');
     const bs = batchesFor(item.bc);
@@ -601,6 +656,81 @@ $('p_send').addEventListener('click', async () => {
   $('p_send').disabled = false;
 });
 
+/* ---------- verify item ---------- */
+{
+  const PSLOTS = ['Front', 'Back', 'Side', 'MRP / date label'], BSLOTS = ['Box front', 'Box side', 'Box top', 'Box label / barcode'];
+  let vcur = null, vok = '', pp = ['', '', '', ''], bp = ['', '', '', ''], target = null;
+  const drawShots = () => {
+    const tile = (arr, labels, k) => labels.map((l, i) => '<div class="shot' + (arr[i] ? ' ok' : '') + '" data-k="' + k + '" data-i="' + i + '">' +
+      (arr[i] ? '<img src="data:image/jpeg;base64,' + arr[i] + '" alt="">' : '+ ' + l) + (arr[i] ? '<b>' + l + '</b>' : '') + '</div>').join('');
+    $('v_pp').innerHTML = tile(pp, PSLOTS, 'p'); $('v_bp').innerHTML = tile(bp, BSLOTS, 'b');
+  };
+  const setOk = v => { vok = v; document.querySelectorAll('#v_ok button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+    $('v_okhint').textContent = v === 'No' ? 'Search the correct item name above; the scanned barcode will be saved for it.' :
+      v === 'New' ? 'Type the product name on the pack below; it will be added to the Item Master.' : ''; };
+  const vshow = it => {
+    vcur = it; $('v_form').classList.remove('hide');
+    const v = VER[it.bc] || {};
+    $('v_info').innerHTML = '<div class="info"><b>' + esc(it.name || 'Not in Item Master') + '</b><br>' + esc(it.brand || '') +
+      (it.mrp ? ' · MRP ₹' + esc(it.mrp) : '') + (it.cs ? ' · Case ' + it.cs + ' pcs' : '') + stockText(it) + verText(it.bc) + '</div>';
+    $('v_name').value = v.name || it.name || ''; $('v_mrp').value = it.mrp || ''; $('v_box').value = v.box || it.cs || '';
+    const g = String(v.gram || (it.name || '').match(/(\d+(?:\.\d+)?)\s*(kg|gm|g|ml|ltr|l)\b/i)?.slice(1, 3).join(' ') || '').trim().split(' ');
+    $('v_gram').value = g[0] || ''; const u = (g[1] || 'g').toLowerCase();
+    $('v_unit').value = u === 'gm' ? 'g' : u === 'ltr' || u === 'l' ? 'L' : ['g', 'kg', 'ml', 'pcs', 'sachets'].includes(u) ? u : 'g';
+    $('v_rm').value = ''; pp = ['', '', '', '']; bp = ['', '', '', '']; drawShots();
+    setOk(it.unknown ? 'New' : '');
+  };
+  const vlookup = bc => { bc = String(bc || '').trim(); if (!bc) return; $('v_bc').value = bc;
+    vshow(byBc[bc] || {bc, name: '', brand: '', mrp: '', cs: 0, rates: {}, stock: {}, unknown: true}); };
+  $('v_bc').addEventListener('change', e => vlookup(e.target.value));
+  $('v_nm').addEventListener('change', e => {
+    const it = byName[e.target.value.toLowerCase()]; if (!it) return;
+    const scanned = vcur && vcur.bc && vcur.bc !== it.bc ? vcur.bc : '';
+    vshow(it); if (scanned) { vcur = Object.assign({}, it, {scannedBc: scanned}); setOk('No'); $('v_bc').value = scanned; }
+  });
+  $('v_ok').addEventListener('click', e => { if (e.target.dataset.v) setOk(e.target.dataset.v); });
+  $('v_scan').addEventListener('click', async () => {
+    const ok = await startCam(code => { toast('Scanned ' + code, 1500); vlookup(code); });
+    if (!ok) { toast('Live camera not available here. Taking a photo instead.', 3000); $('v_file').click(); }
+  });
+  $('v_photo').addEventListener('click', () => $('v_file').click());
+  $('v_file').addEventListener('change', async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    const code = await decodeCanvas(scaled(await loadImg(f), 1600)).catch(() => null);
+    if (code) vlookup(code); else toast('Barcode not readable. Try again or type it.', 4000);
+  });
+  document.querySelector('#ver').addEventListener('click', e => {
+    const t = e.target.closest('.shot'); if (!t) return; target = t; $('v_shotfile').click();
+  });
+  $('v_shotfile').addEventListener('change', async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f || !target) return;
+    const data = scaled(await loadImg(f), 1280).toDataURL('image/jpeg', 0.72).split(',')[1];
+    (target.dataset.k === 'p' ? pp : bp)[+target.dataset.i] = data; drawShots();
+  });
+  $('v_send').addEventListener('click', async () => {
+    if (!staff) return toast('Set your name in Settings first');
+    if (!vcur) return toast('Scan a product first');
+    if (!vok) return toast('Tell us if the barcode is correct (step 1)');
+    const name = $('v_name').value.trim(); if (!name) return toast('Enter the product name on the pack');
+    if (!pp.some(Boolean) && !bp.some(Boolean)) return toast('Take at least one photo');
+    const bc = vcur.scannedBc || vcur.bc;
+    $('v_send').disabled = true; toast('Uploading photos…', 90000);
+    try {
+      const r = await run('saveProduct', {staff, barcode: bc, item: vcur.name || '', barcodeOk: vok === 'Yes' ? 'Yes' : vok === 'No' ? 'No - linked to item' : 'New item',
+        actualName: name, grammage: $('v_gram').value.trim(), unit: $('v_unit').value, mrp: $('v_mrp').value, boxQty: $('v_box').value,
+        remarks: $('v_rm').value.trim(), productPhotos: pp, boxPhotos: bp});
+      if (bc && (vok === 'No' || vok === 'New')) {
+        await run('linkBarcode', {barcode: bc, item: vok === 'New' ? name : vcur.name, mrp: $('v_mrp').value, staff}).catch(() => {});
+        if (vok === 'No') byBc[bc] = byName[(vcur.name || '').toLowerCase()] || vcur;
+      }
+      VER[bc] = {name, gram: ($('v_gram').value.trim() + ' ' + $('v_unit').value).trim(), box: +$('v_box').value || 0, p: r.productId, x: r.boxId};
+      toast('Verified and saved with ' + r.photos + ' photo(s)', 4000);
+      vcur = null; $('v_form').classList.add('hide'); $('v_info').innerHTML = ''; $('v_bc').value = ''; $('v_nm').value = '';
+    } catch (e) { toast('Not saved. Check internet and try again. ' + e.message, 6000); }
+    $('v_send').disabled = false;
+  });
+}
+
 /* ---------- dispatch ---------- */
 $('d_gps').addEventListener('click', () => {
   if (!navigator.geolocation) return toast('Location not available on this phone');
@@ -652,7 +782,7 @@ $('s_auto').addEventListener('change', e => store.set('auto', e.target.checked))
 document.querySelector('nav').addEventListener('click', e => {
   const t = e.target.dataset.t; if (!t) return;
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b === e.target));
-  ['audit', 'pick', 'disp', 'set'].forEach(s => $(s).classList.toggle('hide', s !== t));
+  ['audit', 'pick', 'ver', 'disp', 'set'].forEach(s => $(s).classList.toggle('hide', s !== t));
 });
 
 $('d_ver').value = staff;
