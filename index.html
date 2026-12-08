@@ -673,7 +673,7 @@ $('p_send').addEventListener('click', async () => {
     const v = VER[it.bc] || {};
     $('v_info').innerHTML = '<div class="info"><b>' + esc(it.name || 'Not in Item Master') + '</b><br>' + esc(it.brand || '') +
       (it.mrp ? ' · MRP ₹' + esc(it.mrp) : '') + (it.cs ? ' · Case ' + it.cs + ' pcs' : '') + stockText(it) + verText(it.bc) + '</div>';
-    $('v_name').value = v.name || it.name || ''; $('v_mrp').value = it.mrp || ''; $('v_box').value = v.box || it.cs || '';
+    $('v_name').value = v.name || (it.name || '').replace(/\s*\*.*$/, '').trim(); $('v_mrp').value = it.mrp || ''; $('v_box').value = v.box || it.cs || '';
     const g = String(v.gram || (it.name || '').match(/(\d+(?:\.\d+)?)\s*(kg|gm|g|ml|ltr|l)\b/i)?.slice(1, 3).join(' ') || '').trim().split(' ');
     $('v_gram').value = g[0] || ''; const u = (g[1] || 'g').toLowerCase();
     $('v_unit').value = u === 'gm' ? 'g' : u === 'ltr' || u === 'l' ? 'L' : ['g', 'kg', 'ml', 'pcs', 'sachets'].includes(u) ? u : 'g';
