@@ -5,6 +5,9 @@
 <title>Bay Leaf Godown</title>
 <meta name="theme-color" content="#1e3a5f">
 <link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <style>
 :root{--navy:#1e3a5f;--leaf:#2f7d4f;--bg:#f3f5f8;--card:#fff;--ink:#16202c;--mut:#5d6b7a;--red:#b42318;--amb:#b54708;--line:#d8dee6}
@@ -789,6 +792,18 @@ $('d_ver').value = staff;
 drawAudit(); drawPick(); loadMasters();
 if (!staff) setTimeout(() => toast('Welcome! Set your name in Settings first.', 4000), 800);
 }
+</script>
+<div id="instBar" style="display:none;position:fixed;left:10px;right:10px;bottom:12px;z-index:99;background:#1e3a5f;color:#fff;border-radius:12px;padding:12px 14px;box-shadow:0 4px 16px rgba(0,0,0,.3);font:15px Arial;align-items:center;gap:10px">
+<span style="flex:1">Install <b>Bay Leaf Godown</b> as an app on this phone</span>
+<button id="instBtn" style="background:#7fd1a4;color:#123;border:0;border-radius:8px;padding:9px 14px;font-weight:bold">Install</button>
+<button id="instX" style="background:none;color:#fff;border:0;font-size:20px">×</button></div>
+<script>
+if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));}
+let _dp=null;const _ib=document.getElementById('instBar');
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();_dp=e;try{if(localStorage.getItem('instHide'))return;}catch(x){}_ib.style.display='flex';});
+document.getElementById('instBtn').onclick=async()=>{if(!_dp)return;_dp.prompt();await _dp.userChoice;_dp=null;_ib.style.display='none';};
+document.getElementById('instX').onclick=()=>{_ib.style.display='none';try{localStorage.setItem('instHide','1')}catch(x){}};
+window.addEventListener('appinstalled',()=>{_ib.style.display='none';});
 </script>
 </body>
 </html>
