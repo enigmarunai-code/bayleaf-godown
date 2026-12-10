@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bay Leaf Godown Dashboard</title>
+<meta name="theme-color" content="#1e3a5f">
+<link rel="manifest" href="manifest-dash.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:14px Arial,Helvetica,sans-serif;background:#eef1f5;color:#1d2733}
+header{background:#1e3a5f;color:#fff;padding:12px 16px;position:sticky;top:0;z-index:5}
+header h1{font-size:18px;margin:0}
+header .sub{font-size:12px;opacity:.8;margin-top:2px}
+.wrap{max-width:1200px;margin:0 auto;padding:12px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+.bar input,.bar select{padding:8px;border:1px solid #c8d0da;border-radius:8px;font-size:14px;background:#fff}
+button{font:inherit;cursor:pointer;border:0;border-radius:8px;padding:8px 12px;background:#fff;border:1px solid #c8d0da;color:#1d2733}
+button.pri{background:#1e3a5f;color:#fff;border-color:#1e3a5f}
+button.on{background:#dbe7f5;border-color:#1e3a5f;font-weight:bold}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-bottom:10px}
+.kpi{background:#fff;border-radius:10px;padding:10px 12px;cursor:pointer;border:2px solid transparent}
+.kpi.on{border-color:#1e3a5f}
+.kpi .n{font-size:24px;font-weight:bold;color:#1e3a5f}
+.kpi .l{font-size:12px;color:#5b6775}
+.card{background:#fff;border-radius:10px;padding:12px;margin-bottom:10px;border-left:4px solid #1e3a5f}
+.card.new{border-left-color:#2e9e5b;box-shadow:0 0 0 2px #2e9e5b33}
+.card h3{margin:0 0 4px;font-size:15px}
+.meta{color:#5b6775;font-size:12px;margin-bottom:6px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:2px 14px;font-size:13px}
+.grid b{color:#3b4754}
+.pics{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.pics .ph{width:84px;height:84px;border-radius:6px;background:#e3e8ee;display:flex;align-items:center;justify-content:center;font-size:10px;color:#889;overflow:hidden;cursor:pointer;position:relative}
+.pics .ph img{width:100%;height:100%;object-fit:cover}
+.pics .ph span{position:absolute;bottom:0;left:0;right:0;background:#0008;color:#fff;font-size:9px;padding:1px 3px}
+.rem{white-space:pre-wrap;background:#f6f8fa;border-radius:6px;padding:6px 8px;margin-top:6px;font-size:13px}
+a{color:#1e5aa0}
+.tag{display:inline-block;padding:1px 7px;border-radius:10px;font-size:11px;background:#e7eef7;color:#1e3a5f;margin-left:6px}
+.tag.red{background:#fde3e3;color:#a11}.tag.amb{background:#fff1d6;color:#8a5a00}.tag.grn{background:#e0f4e8;color:#17663a}
+#login{max-width:340px;margin:60px auto;background:#fff;padding:20px;border-radius:12px;text-align:center}
+#login input{width:100%;padding:12px;font-size:20px;text-align:center;letter-spacing:6px;border:1px solid #c8d0da;border-radius:8px;margin:12px 0}
+#viewer{position:fixed;inset:0;background:#000d;display:none;align-items:center;justify-content:center;z-index:20;flex-direction:column}
+#viewer img{max-width:96vw;max-height:84vh}
+#viewer .vb{margin-top:10px;display:flex;gap:8px}
+#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#1d2733;color:#fff;padding:10px 16px;border-radius:8px;display:none;z-index:30}
+.empty{text-align:center;color:#6b7684;padding:30px}
+table.tbl{width:100%;border-collapse:collapse;background:#fff;font-size:13px}
+table.tbl th{background:#1e3a5f;color:#fff;text-align:left;padding:6px}
+table.tbl td{padding:6px;border-bottom:1px solid #e3e8ee}
+table.tbl tr:nth-child(even) td{background:#f6f8fa}
+</style>
+</head>
+<body>
+<header><h1>Bay Leaf Godown · Live Dashboard</h1><div class="sub" id="status">Not loaded</div></header>
+
+<div id="login">
+  <h3 style="margin:0">Owner dashboard</h3>
+  <p style="color:#5b6775;margin:6px 0 0">Enter the dashboard PIN</p>
+  <input id="pin" type="password" inputmode="numeric" maxlength="8" autocomplete="off">
+  <button class="pri" id="go" style="width:100%;padding:12px">Open dashboard</button>
+</div>
+
+<div class="wrap" id="app" style="display:none">
+  <div class="bar">
+    <button data-q="today">Today</button><button data-q="yday">Yesterday</button>
+    <button data-q="7">Last 7 days</button><button data-q="month">This month</button>
+    <input type="date" id="from"> to <input type="date" id="to">
+    <button class="pri" id="load">Show</button>
+    <label style="font-size:13px"><input type="checkbox" id="auto" checked> Auto-update every 1 min</label>
+  </div>
+  <div class="kpis" id="kpis"></div>
+  <div class="bar">
+    <input id="q" placeholder="Search party, PO, item, barcode, vehicle, staff…" style="flex:1;min-width:220px">
+    <select id="party"><option value="">All parties</option></select>
+    <button id="xl" class="pri">⬇ Export this tab (Excel)</button>
+    <button id="xlall">⬇ Export all tabs (Excel)</button>
+    <button id="csv">⬇ CSV</button>
+  </div>
+  <div id="list"></div>
+</div>
+
+<div id="viewer"><img id="vimg" alt=""><div class="vb"><a id="vopen" target="_blank"><button>Open in Drive</button></a><button id="vclose">Close</button></div></div>
+<div id="toast"></div>
+
+<script>
+const API_URL = 'https://script.google.com/macros/s/AKfycbxJaKxZjlI7fwaalW4q0N83wPVlSMpKKkeZYXLyWc3yQAn2hB08JzS4Cje9WAh1MF4psw/exec';
+const $ = id => document.getElementById(id);
+const TABS = [
+  {key:'Dispatch', label:'Dispatches'},
+  {key:'Product Verification', label:'Items verified'},
+  {key:'Audit Log', label:'Stock audit lines'},
+  {key:'PO Picking', label:'PO picking lines'}
+];
+let PIN = '', DATA = null, TAB = 'Dispatch', seen = new Set(), newKeys = new Set(), firstLoad = true, timer = null;
+const photoCache = {};
+const ls = {get:k=>{try{return localStorage.getItem(k)}catch(e){return null}}, set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}, del:k=>{try{localStorage.removeItem(k)}catch(e){}}};
+
+function toast(m, ms){ const t=$('toast'); t.textContent=m; t.style.display='block'; clearTimeout(t._h); t._h=setTimeout(()=>t.style.display='none', ms||2500); }
+async function api(fn, arg){
+  const r = await fetch(API_URL, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify({fn, arg:Object.assign({pin:PIN}, arg)})});
+  const j = await r.json(); if(!j.ok) throw new Error(j.error); return j.data;
+}
+const ymd = d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+function quick(q){
+  const t = new Date(); let f = new Date(t), e = new Date(t);
+  if(q==='yday'){ f.setDate(t.getDate()-1); e=new Date(f); }
+  if(q==='7'){ f.setDate(t.getDate()-6); }
+  if(q==='month'){ f = new Date(t.getFullYear(), t.getMonth(), 1); }
+  $('from').value=ymd(f); $('to').value=ymd(e);
+  document.querySelectorAll('[data-q]').forEach(b=>b.classList.toggle('on', b.dataset.q===q));
+  load(true);
+}
+const esc = s => String(s==null?'':s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const idsIn = s => (String(s||'').match(/\/d\/([\w-]{20,})/g)||[]).map(x=>x.slice(3));
+function col(t, name){ return DATA[t].headers.indexOf(name); }
+function val(t, r, name){ const i=col(t,name); return i<0?'':r[i]; }
+
+async function load(reset){
+  if(reset){ seen = new Set(); newKeys = new Set(); firstLoad = true; }
+  $('status').textContent = 'Loading…';
+  try{
+    DATA = await api('getRecords', {from:$('from').value, to:$('to').value});
+  }catch(e){
+    if(/PIN/i.test(e.message)){ ls.del('dashPin'); location.reload(); return; }
+    $('status').textContent = 'Could not load: '+e.message; return;
+  }
+  let fresh = 0;
+  TABS.forEach(T => (DATA[T.key].rows||[]).forEach(r => { const k=T.key+'|'+r.join('¦').slice(0,300); if(!seen.has(k)){ if(!firstLoad){ fresh++; newKeys.add(k); } seen.add(k); } r._new = newKeys.has(k); }));
+  firstLoad = false;
+  $('status').textContent = 'Updated '+DATA.updated+' · '+$('from').value+' to '+$('to').value;
+  if(fresh){ toast(fresh+' new update(s) from the godown', 5000); try{navigator.vibrate&&navigator.vibrate(150)}catch(e){} document.title='('+fresh+') Bay Leaf Godown Dashboard'; }
+  partyList(); render();
+}
+function partyList(){
+  const set = new Set(); const pi = col('Dispatch','Party');
+  (DATA['Dispatch'].rows||[]).forEach(r=>{ if(r[pi]) set.add(r[pi]); });
+  const cur = $('party').value;
+  $('party').innerHTML = '<option value="">All parties</option>'+[...set].sort().map(p=>'<option'+(p===cur?' selected':'')+'>'+esc(p)+'</option>').join('');
+  $('party').style.display = TAB==='Dispatch'?'':'none';
+}
+function filtered(t){
+  const q = $('q').value.trim().toLowerCase(), p = $('party').value;
+  return (DATA[t].rows||[]).filter(r => (!q || r.join(' ').toLowerCase().includes(q)) && (t!=='Dispatch' || !p || val(t,r,'Party')===p));
+}
+function render(){
+  $('kpis').innerHTML = TABS.map(T => {
+    const n = filtered(T.key).length;
+    let extra = '';
+    if(T.key==='Dispatch'){ const v=new Set(filtered(T.key).map(r=>val(T.key,r,'Vehicle No'))); extra = ' · '+v.size+' vehicle(s)'; }
+    return '<div class="kpi'+(TAB===T.key?' on':'')+'" data-t="'+T.key+'"><div class="n">'+n+'</div><div class="l">'+T.label+extra+'</div></div>';
+  }).join('');
+  document.querySelectorAll('.kpi').forEach(k => k.onclick = () => { TAB=k.dataset.t; partyList(); render(); });
+  const rows = filtered(TAB);
+  if(!rows.length){ $('list').innerHTML = '<div class="empty">No '+TABS.find(T=>T.key===TAB).label.toLowerCase()+' for these dates.</div>'; return; }
+  if(TAB==='Dispatch') $('list').innerHTML = rows.map(dispatchCard).join('');
+  else if(TAB==='Product Verification') $('list').innerHTML = rows.map(verifyCard).join('');
+  else $('list').innerHTML = table(TAB, rows);
+  observePics();
+}
+function photosHtml(ids, labels){
+  return '<div class="pics">'+ids.map((id,i)=>'<div class="ph" data-id="'+id+'">'+(photoCache[id]?'<img src="'+photoCache[id]+'">':'loading')+(labels&&labels[i]?'<span>'+labels[i]+'</span>':'')+'</div>').join('')+'</div>';
+}
+function dispatchCard(r){
+  const t='Dispatch', v=n=>esc(val(t,r,n));
+  const ids = idsIn(val(t,r,'Photo Links'));
+  const loc = val(t,r,'Location Name'), map = val(t,r,'Map Link');
+  return '<div class="card'+(r._new?' new':'')+'"><h3>'+v('Party')+' <span class="tag">'+v('PO / Invoice No')+'</span>'+(r._new?'<span class="tag grn">NEW</span>':'')+'</h3>'+
+    '<div class="meta">'+v('Timestamp')+' · '+v('Dispatch ID')+'</div><div class="grid">'+
+    '<div><b>Vehicle:</b> '+v('Vehicle No')+'</div><div><b>Driver:</b> '+v('Driver Name')+' '+(val(t,r,'Driver Mobile')?'(<a href="tel:'+v('Driver Mobile')+'">'+v('Driver Mobile')+'</a>)':'')+'</div>'+
+    '<div><b>Loader:</b> '+v('Loader Name')+'</div><div><b>Verified by:</b> '+v('Verified By')+'</div>'+
+    '<div><b>Location:</b> '+(map?'<a target="_blank" href="'+esc(map)+'">'+(loc?esc(loc):'Open map')+'</a>':(esc(loc)||'—'))+'</div>'+
+    '<div><b>Photos:</b> '+ids.length+(val(t,r,'Photo Folder')?' · <a target="_blank" href="'+v('Photo Folder')+'">Drive folder</a>':'')+'</div></div>'+
+    (val(t,r,'Remarks')?'<div class="rem">'+v('Remarks')+'</div>':'')+photosHtml(ids)+'</div>';
+}
+function verifyCard(r){
+  const t='Product Verification', v=n=>esc(val(t,r,n));
+  const pid = String(val(t,r,'Product Photo IDs')||'').split(',').filter(Boolean);
+  const bid = String(val(t,r,'Box Photo IDs')||'').split(',').filter(Boolean);
+  const ok = String(val(t,r,'Barcode OK'));
+  const cls = /yes|correct/i.test(ok)?'grn':(/new/i.test(ok)?'amb':'red');
+  return '<div class="card'+(r._new?' new':'')+'"><h3>'+(v('Actual Name on Pack')||v('Item (Master)'))+' <span class="tag '+cls+'">'+esc(ok)+'</span>'+(r._new?'<span class="tag grn">NEW</span>':'')+'</h3>'+
+    '<div class="meta">'+v('Timestamp')+' · by '+v('Staff')+'</div><div class="grid">'+
+    '<div><b>Barcode:</b> '+v('Barcode')+'</div><div><b>Item in master:</b> '+(v('Item (Master)')||'—')+'</div>'+
+    '<div><b>Grammage:</b> '+v('Actual Grammage')+' '+v('Unit')+'</div><div><b>MRP on pack:</b> ₹'+v('MRP on Pack')+'</div>'+
+    '<div><b>Pcs per box:</b> '+v('Pcs per Box')+'</div><div>'+(val(t,r,'Photo Folder')?'<a target="_blank" href="'+v('Photo Folder')+'">Drive folder</a>':'')+'</div></div>'+
+    (val(t,r,'Remarks')?'<div class="rem">'+v('Remarks')+'</div>':'')+
+    photosHtml(pid,['Front','Back','Side','Label'])+photosHtml(bid,['Box front','Box side','Box top','Box label'])+'</div>';
+}
+function table(t, rows){
+  const h = DATA[t].headers;
+  return '<div style="overflow:auto"><table class="tbl"><tr>'+h.map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr>'+
+    rows.map(r=>'<tr>'+h.map((_,i)=>'<td>'+esc(r[i])+'</td>').join('')+'</tr>').join('')+'</table></div>';
+}
+
+/* photos: load previews as they scroll into view, a few at a time */
+let queue = [], busy = false;
+const io = new IntersectionObserver(es => es.forEach(e => { if(e.isIntersecting){ io.unobserve(e.target); const id=e.target.dataset.id; if(!photoCache[id] && !queue.includes(id)) queue.push(id); pump(); } }), {rootMargin:'300px'});
+function observePics(){ document.querySelectorAll('.ph').forEach(p => { if(!photoCache[p.dataset.id]) io.observe(p); }); }
+async function pump(){
+  if(busy || !queue.length) return; busy = true;
+  const ids = queue.splice(0, 8);
+  try{
+    const res = await api('getPhotos', {ids});
+    ids.forEach(id => { photoCache[id] = res[id] || ''; document.querySelectorAll('.ph[data-id="'+id+'"]').forEach(p => { p.innerHTML = (res[id]?'<img src="'+res[id]+'">':'no preview') + (p.querySelector('span')?p.querySelector('span').outerHTML:''); }); });
+  }catch(e){ ids.forEach(id => document.querySelectorAll('.ph[data-id="'+id+'"]').forEach(p => p.firstChild && (p.firstChild.textContent='retry'))); }
+  busy = false; pump();
+}
+document.addEventListener('click', async e => {
+  const p = e.target.closest('.ph'); if(!p) return;
+  const id = p.dataset.id; $('vopen').href = 'https://drive.google.com/file/d/'+id+'/view';
+  $('vimg').src = photoCache[id] || ''; $('viewer').style.display = 'flex';
+  try{ const r = await api('getPhotos', {ids:[id], full:true}); if(r[id] && $('viewer').style.display==='flex') $('vimg').src = r[id]; }catch(x){}
+});
+$('vclose').onclick = () => { $('viewer').style.display='none'; $('vimg').src=''; };
+
+/* export */
+function sheetRows(t, rows){ return [DATA[t].headers].concat(rows.map(r => DATA[t].headers.map((_,i)=>r[i]))); }
+function fname(ext){ return 'Bay Leaf Godown '+$('from').value+' to '+$('to').value+ext; }
+$('xl').onclick = () => { if(!DATA) return; const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(sheetRows(TAB, filtered(TAB))), TAB.slice(0,31)); XLSX.writeFile(wb, fname(' - '+TAB+'.xlsx')); };
+$('xlall').onclick = () => { if(!DATA) return; const wb=XLSX.utils.book_new(); TABS.forEach(T=>XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(sheetRows(T.key, filtered(T.key))), T.key.slice(0,31))); XLSX.writeFile(wb, fname('.xlsx')); };
+$('csv').onclick = () => { if(!DATA) return; const csv = XLSX.utils.sheet_to_csv(XLSX.utils.aoa_to_sheet(sheetRows(TAB, filtered(TAB)))); const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv'})); a.download=fname(' - '+TAB+'.csv'); a.click(); };
+
+$('q').oninput = render; $('party').onchange = render;
+$('load').onclick = () => { document.querySelectorAll('[data-q]').forEach(b=>b.classList.remove('on')); load(true); };
+document.querySelectorAll('[data-q]').forEach(b => b.onclick = () => quick(b.dataset.q));
+$('auto').onchange = setAuto;
+function setAuto(){ clearInterval(timer); if($('auto').checked) timer = setInterval(() => { if(!document.hidden) load(false); }, 60000); }
+document.addEventListener('visibilitychange', () => { if(!document.hidden){ document.title='Bay Leaf Godown Dashboard'; if(DATA && $('auto').checked) load(false); } });
+
+async function start(p){
+  PIN = p;
+  try{ await api('getPhotos', {ids:[]}); }catch(e){ toast(/PIN/i.test(e.message)?'Wrong PIN':'Could not connect: '+e.message, 4000); ls.del('dashPin'); return; }
+  ls.set('dashPin', p); $('login').style.display='none'; $('app').style.display='block';
+  quick('today'); setAuto();
+}
+$('go').onclick = () => start($('pin').value.trim());
+$('pin').onkeydown = e => { if(e.key==='Enter') start($('pin').value.trim()); };
+if(ls.get('dashPin')) start(ls.get('dashPin'));
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
