@@ -165,15 +165,15 @@ function photosHtml(ids, labels){
 }
 function dispatchCard(r){
   const t='Dispatch', v=n=>esc(val(t,r,n));
-  const ids = idsIn(val(t,r,'Photo Links'));
+  const ids = idsIn(val(t,r,'Photo Links')); const oid = idsIn(val(t,r,'Odometer Photo'))[0];
   const loc = val(t,r,'Location Name'), map = val(t,r,'Map Link');
   return '<div class="card'+(r._new?' new':'')+'"><h3>'+v('Party')+' <span class="tag">'+v('PO / Invoice No')+'</span>'+(r._new?'<span class="tag grn">NEW</span>':'')+'</h3>'+
     '<div class="meta">'+v('Timestamp')+' · '+v('Dispatch ID')+'</div><div class="grid">'+
     '<div><b>Vehicle:</b> '+v('Vehicle No')+'</div><div><b>Driver:</b> '+v('Driver Name')+' '+(val(t,r,'Driver Mobile')?'(<a href="tel:'+v('Driver Mobile')+'">'+v('Driver Mobile')+'</a>)':'')+'</div>'+
-    '<div><b>Loader:</b> '+v('Loader Name')+'</div><div><b>Verified by:</b> '+v('Verified By')+'</div>'+
+    '<div><b>Vehicle reading:</b> '+(val(t,r,'Odometer (km)')?v('Odometer (km)')+' km':'—')+'</div><div><b>Loader:</b> '+v('Loader Name')+'</div><div><b>Verified by:</b> '+v('Verified By')+'</div>'+
     '<div><b>Location:</b> '+(map?'<a target="_blank" href="'+esc(map)+'">'+(loc?esc(loc):'Open map')+'</a>':(esc(loc)||'—'))+'</div>'+
     '<div><b>Photos:</b> '+ids.length+(val(t,r,'Photo Folder')?' · <a target="_blank" href="'+v('Photo Folder')+'">Drive folder</a>':'')+'</div></div>'+
-    (val(t,r,'Remarks')?'<div class="rem">'+v('Remarks')+'</div>':'')+photosHtml(ids)+'</div>';
+    (val(t,r,'Remarks')?'<div class="rem">'+v('Remarks')+'</div>':'')+photosHtml((oid?[oid]:[]).concat(ids), oid?['Reading']:null)+'</div>';
 }
 function verifyCard(r){
   const t='Product Verification', v=n=>esc(val(t,r,n));
@@ -232,7 +232,7 @@ document.addEventListener('visibilitychange', () => { if(!document.hidden){ docu
 
 async function start(p){
   PIN = p;
-  try{ await api('getPhotos', {ids:[]}); }catch(e){ toast(/PIN/i.test(e.message)?'Wrong PIN':'Could not connect: '+e.message, 4000); ls.del('dashPin'); return; }
+  try{ const t = await api('getRecords', {from:'2999-01-01', to:'2999-01-01'}); if(t.role!=='owner') throw new Error('Wrong PIN'); }catch(e){ toast(/PIN/i.test(e.message)?'Wrong PIN':'Could not connect: '+e.message, 4000); ls.del('dashPin'); return; }
   ls.set('dashPin', p); $('login').style.display='none'; $('app').style.display='block';
   quick('today'); setAuto();
 }

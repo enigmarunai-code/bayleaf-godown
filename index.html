@@ -37,6 +37,16 @@ input,select,textarea{width:100%;font-size:16px;padding:10px;border:1px solid va
 .thumbs{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.thumbs img{width:72px;height:72px;object-fit:cover;border-radius:6px}
 #toast{position:fixed;left:12px;right:12px;bottom:16px;background:#16202c;color:#fff;padding:12px;border-radius:8px;display:none;z-index:9}
 .hide{display:none}
+.odo{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end}
+.odo img{width:72px;height:72px;object-fit:cover;border-radius:6px;display:block}
+.hcard{border-top:1px solid var(--line);padding:10px 0;font-size:14px}.hcard:first-child{border-top:0}
+.hcard b{color:var(--navy)}.hpics{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.hpics .ph{width:64px;height:64px;border-radius:6px;background:#e4e7ec;font-size:10px;color:#889;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.hpics .ph img{width:100%;height:100%;object-fit:cover}
+table.sum{width:100%;border-collapse:collapse;font-size:13px;margin:6px 0 10px}
+table.sum th{background:var(--navy);color:#fff;text-align:left;padding:5px}table.sum td{padding:5px;border-bottom:1px solid var(--line)}
+table.sum tr:nth-child(even) td{background:#f7f9fc}table.sum td.n{text-align:right}
+.qbar{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}.qbar .btn{padding:8px 10px;font-size:14px;min-height:36px}
 .sl{height:14px;background:#e4e7ec;border-radius:7px;overflow:hidden;margin:6px 0 2px}.sl i{display:block;height:100%}
 #cam{position:fixed;inset:0;background:#000;z-index:8;display:flex;flex-direction:column}
 #cam.hide{display:none}
@@ -145,6 +155,10 @@ input,select,textarea{width:100%;font-size:16px;padding:10px;border:1px solid va
       <div><label>Driver Mobile</label><input id="d_mob" inputmode="tel"></div>
       <div><label>Loader Name</label><input id="d_load"></div>
     </div>
+    <label>Vehicle Reading (Odometer km)</label>
+    <div class="odo"><input id="d_odo" inputmode="numeric" placeholder="e.g. 45210"><button class="btn alt" id="d_odocam">Photo of reading</button></div>
+    <input type="file" id="d_odofile" accept="image/*" capture="environment" class="hide">
+    <div id="d_odoprev" style="margin-top:6px"></div>
     <label>Stock Verified By *</label><input id="d_ver">
     <label>Current Location</label>
     <div class="scan"><input id="d_loc" placeholder="Tap Get location" readonly><button class="btn alt" id="d_gps">Get location</button></div>
@@ -156,6 +170,25 @@ input,select,textarea{width:100%;font-size:16px;padding:10px;border:1px solid va
     <label>Remarks</label><textarea id="d_rem" rows="2"></textarea>
     <p style="font-size:13px;color:var(--mut)">Date and time are recorded automatically when you save.</p>
     <button class="btn go wide" id="d_send">Save dispatch</button>
+  </div>
+  <div class="card">
+    <h3>Earlier supplies</h3>
+    <div id="h_lock">
+      <p style="font-size:13px;color:var(--mut);margin:0 0 6px">For the dispatch in-charge. Enter the history PIN once on this phone.</p>
+      <div class="scan"><input id="h_pin" type="password" inputmode="numeric" placeholder="History PIN"><button class="btn" id="h_open">Open</button></div>
+    </div>
+    <div id="h_body" class="hide">
+      <div class="qbar">
+        <button class="btn alt" data-h="today">Today</button><button class="btn alt" data-h="yday">Yesterday</button>
+        <button class="btn alt" data-h="7">7 days</button><button class="btn alt" data-h="month">This month</button>
+      </div>
+      <div class="row"><input type="date" id="h_from"><input type="date" id="h_to"></div>
+      <div class="row" style="margin-top:8px"><input id="h_q" placeholder="Search party / vehicle / PO"><button class="btn" id="h_show">Show</button></div>
+      <div id="h_sum" style="margin-top:8px"></div>
+      <button class="btn alt wide" id="h_xl" style="margin:4px 0 8px">Download Excel</button>
+      <div id="h_list"></div>
+      <button class="btn alt" id="h_logout" style="margin-top:8px;font-size:13px">Lock history on this phone</button>
+    </div>
   </div>
 </section>
 
@@ -757,6 +790,17 @@ $('d_gps').addEventListener('click', () => {
   }, err => { geo = null; $('d_loc').value = ''; toast('Location blocked. Allow location for Chrome and try again.', 5000); },
   {enableHighAccuracy: true, timeout: 15000});
 });
+let odoPhoto = '';
+$('d_odocam').addEventListener('click', () => $('d_odofile').click());
+$('d_odofile').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  odoPhoto = scaled(await loadImg(f), 1280).toDataURL('image/jpeg', 0.75); drawOdo();
+  if (!$('d_odo').value) toast('Now type the km reading from the photo', 3000);
+});
+function drawOdo() {
+  $('d_odoprev').innerHTML = odoPhoto ? '<div style="display:flex;gap:8px;align-items:center"><img src="' + odoPhoto + '" style="width:72px;height:72px;object-fit:cover;border-radius:6px"><button class="x" id="d_odox">Remove photo</button></div>' : '';
+  if (odoPhoto) $('d_odox').onclick = () => { odoPhoto = ''; drawOdo(); };
+}
 $('d_cam').addEventListener('click', () => $('d_file').click());
 $('d_file').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
@@ -773,18 +817,106 @@ $('d_send').addEventListener('click', async () => {
   const v = id => $(id).value.trim();
   if (!v('d_veh') || !v('d_drv') || !v('d_ver')) return toast('Vehicle, driver and verified-by are required');
   if (!photos.length) return toast('Take at least one photo of the loaded stock');
+  if (v('d_odo') && !/^\d{1,7}(\.\d)?$/.test(v('d_odo'))) return toast('Vehicle reading should be numbers only (km)');
   if (!geo) toast('Saving without location', 2000);
+  else if (!v('d_odo')) toast('Saving without vehicle reading', 2000);
   $('d_send').disabled = true; toast('Uploading photos…', 60000);
   try {
     const r = await run('saveDispatch', {po: v('d_po'), party: v('d_party'), vehicle: v('d_veh'), driver: v('d_drv'),
       driverMobile: v('d_mob'), loader: v('d_load'), verifiedBy: v('d_ver'), lat: geo && geo.lat, lng: geo && geo.lng, place: geo && geo.place,
-      remarks: v('d_rem'), photos: photos.map(u => ({data: u.split(',')[1]}))});
+      remarks: v('d_rem'), odometer: v('d_odo'), odoPhoto: odoPhoto ? odoPhoto.split(',')[1] : '',
+      photos: photos.map(u => ({data: u.split(',')[1]}))});
     toast('Dispatch ' + r.id + ' saved with ' + r.photos + ' photo(s)' + (r.place ? ' · ' + r.place : ''), 5000); $('d_locpt').textContent = '';
-    photos = []; drawThumbs(); geo = null;
-    ['d_po', 'd_party', 'd_veh', 'd_drv', 'd_mob', 'd_load', 'd_loc', 'd_rem'].forEach(id => $(id).value = '');
+    photos = []; drawThumbs(); geo = null; odoPhoto = ''; drawOdo();
+    ['d_po', 'd_party', 'd_veh', 'd_drv', 'd_mob', 'd_load', 'd_loc', 'd_rem', 'd_odo'].forEach(id => $(id).value = '');
   } catch (e) { toast('Not saved. Check internet and try again. ' + e.message, 6000); }
   $('d_send').disabled = false;
 });
+
+/* ---------- earlier supplies (dispatch history, PIN) ---------- */
+let H = null, hPin = store.get('hpin', '');
+const hCache = {};
+const ymdL = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+function hQuick(q) {
+  const t = new Date(); let f = new Date(t), e = new Date(t);
+  if (q === 'yday') { f.setDate(t.getDate() - 1); e = new Date(f); }
+  if (q === '7') f.setDate(t.getDate() - 6);
+  if (q === 'month') f = new Date(t.getFullYear(), t.getMonth(), 1);
+  $('h_from').value = ymdL(f); $('h_to').value = ymdL(e); hLoad();
+}
+async function hLoad() {
+  $('h_sum').innerHTML = 'Loading…'; $('h_list').innerHTML = '';
+  try { H = await run('getRecords', {pin: hPin, from: $('h_from').value, to: $('h_to').value}); }
+  catch (e) {
+    if (/PIN/i.test(e.message)) { hPin = ''; store.set('hpin', ''); hLock(); toast('Wrong PIN'); return; }
+    $('h_sum').innerHTML = 'Could not load: ' + esc(e.message); return;
+  }
+  hRender();
+}
+function hRows() {
+  const d = H && H['Dispatch']; if (!d) return [];
+  const q = $('h_q').value.trim().toLowerCase();
+  return d.rows.map(r => { const o = {}; d.headers.forEach((h, i) => o[h] = r[i]); o._r = r; return o; })
+    .filter(o => !q || o._r.join(' ').toLowerCase().includes(q));
+}
+const boxesOf = t => { let b = 0; String(t || '').replace(/(\d+)\s*(box|boxes|bag|bags|cs|case|cases|ctn)\b/gi, (m, n) => { b += +n; return m; }); return b; };
+function hRender() {
+  const rows = hRows();
+  if (!rows.length) { $('h_sum').innerHTML = '<p style="color:var(--mut)">No dispatches for these dates.</p>'; return; }
+  const group = (key) => { const m = {}; rows.forEach(o => { const k = o[key] || '—'; m[k] = m[k] || {n: 0, b: 0}; m[k].n++; m[k].b += boxesOf(o['Remarks']); }); return m; };
+  const tbl = (title, m, kname) => '<table class="sum"><tr><th>' + kname + '</th><th>Dispatches</th><th>Boxes/bags*</th></tr>' +
+    Object.keys(m).sort((a, b) => m[b].n - m[a].n).map(k => '<tr><td>' + esc(k) + '</td><td class="n">' + m[k].n + '</td><td class="n">' + (m[k].b || '') + '</td></tr>').join('') + '</table>';
+  // km per vehicle from odometer readings in this period
+  const veh = {}; rows.forEach(o => { const km = Number(o['Odometer (km)']); if (!km) return; const v = String(o['Vehicle No'] || '').replace(/\s+/g, ' ').trim(); (veh[v] = veh[v] || []).push(km); });
+  const vk = Object.keys(veh);
+  const kmT = vk.length ? '<table class="sum"><tr><th>Vehicle</th><th>First km</th><th>Last km</th><th>Km run</th></tr>' + vk.map(v => {
+    const a = Math.min(...veh[v]), b = Math.max(...veh[v]); return '<tr><td>' + esc(v) + '</td><td class="n">' + a + '</td><td class="n">' + b + '</td><td class="n">' + (b - a) + '</td></tr>'; }).join('') + '</table>' : '';
+  $('h_sum').innerHTML = '<div class="tot">' + rows.length + ' dispatches · ' + new Set(rows.map(o => o['Party'])).size + ' parties · ' +
+    new Set(rows.map(o => String(o['Vehicle No']).replace(/\s+/g, ''))).size + ' vehicles</div>' +
+    tbl('', group('Party'), 'Party') + tbl('', group('Vehicle No'), 'Vehicle') + kmT +
+    '<p style="font-size:11px;color:var(--mut);margin:0">*Boxes/bags counted from remarks like "@ 13 box".</p>';
+  $('h_list').innerHTML = rows.map(o => {
+    const ids = (String(o['Photo Links'] || '').match(/\/d\/([\w-]{20,})/g) || []).map(x => x.slice(3));
+    const oid = (String(o['Odometer Photo'] || '').match(/\/d\/([\w-]{20,})/) || [])[1];
+    const pics = (oid ? [oid] : []).concat(ids);
+    return '<div class="hcard"><b>' + esc(o['Party']) + '</b> · ' + esc(o['PO / Invoice No']) + '<br><span style="color:var(--mut);font-size:12px">' + esc(o['Timestamp']) + ' · ' + esc(o['Dispatch ID']) + '</span><br>' +
+      'Vehicle ' + esc(o['Vehicle No']) + (o['Odometer (km)'] ? ' · <b>' + esc(o['Odometer (km)']) + ' km</b>' : '') + ' · Driver ' + esc(o['Driver Name']) +
+      ' · Loader ' + esc(o['Loader Name']) + ' · Verified ' + esc(o['Verified By']) +
+      (o['Remarks'] ? '<div class="info" style="white-space:pre-wrap;padding:6px;margin-top:4px">' + esc(o['Remarks']) + '</div>' : '') +
+      '<div class="hpics">' + pics.map((id, i) => '<div class="ph" data-hid="' + id + '">' + (hCache[id] ? '<img src="' + hCache[id] + '">' : (i === 0 && oid ? 'reading' : 'photo')) + '</div>').join('') + '</div>' +
+      (o['Photo Folder'] ? '<a href="' + esc(o['Photo Folder']) + '" target="_blank" style="font-size:12px">Open photos in Drive</a>' : '') + '</div>';
+  }).join('');
+  hPics();
+}
+let hBusy = false;
+async function hPics() {
+  if (hBusy) return;
+  const need = [...document.querySelectorAll('#h_list .ph')].map(p => p.dataset.hid).filter(id => !(id in hCache)).slice(0, 8);
+  if (!need.length) return; hBusy = true;
+  try {
+    const res = await run('getPhotos', {pin: hPin, ids: need});
+    need.forEach(id => { hCache[id] = res[id] || ''; document.querySelectorAll('#h_list .ph[data-hid="' + id + '"]').forEach(p => p.innerHTML = res[id] ? '<img src="' + res[id] + '">' : '—'); });
+  } catch (e) { need.forEach(id => hCache[id] = ''); }
+  hBusy = false; hPics();
+}
+$('h_list').addEventListener('click', e => { const p = e.target.closest('.ph'); if (p) window.open('https://drive.google.com/file/d/' + p.dataset.hid + '/view', '_blank'); });
+function hLock() { $('h_lock').classList.toggle('hide', !!hPin); $('h_body').classList.toggle('hide', !hPin); }
+$('h_open').addEventListener('click', async () => {
+  hPin = $('h_pin').value.trim(); if (!hPin) return;
+  store.set('hpin', hPin); hLock(); hQuick('7');
+});
+$('h_logout').addEventListener('click', () => { hPin = ''; store.set('hpin', ''); $('h_pin').value = ''; hLock(); });
+document.querySelectorAll('[data-h]').forEach(b => b.addEventListener('click', () => hQuick(b.dataset.h)));
+$('h_show').addEventListener('click', hLoad);
+$('h_q').addEventListener('input', () => H && hRender());
+$('h_xl').addEventListener('click', async () => {
+  if (!H) return;
+  if (!window.XLSX) { await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'; sc.onload = ok; sc.onerror = no; document.head.appendChild(sc); }); }
+  const d = H['Dispatch'], rows = hRows().map(o => o._r);
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([d.headers].concat(rows)), 'Dispatch');
+  XLSX.writeFile(wb, 'Bay Leaf Dispatches ' + $('h_from').value + ' to ' + $('h_to').value + '.xlsx');
+});
+hLock(); if (hPin) { const t = new Date(), f = new Date(t); f.setDate(t.getDate() - 6); $('h_from').value = ymdL(f); $('h_to').value = ymdL(t); }
 
 /* ---------- settings + tabs ---------- */
 $('s_save').addEventListener('click', () => {
@@ -797,6 +929,7 @@ $('s_auto').checked = store.get('auto', true);
 $('s_auto').addEventListener('change', e => store.set('auto', e.target.checked));
 document.querySelector('nav').addEventListener('click', e => {
   const t = e.target.dataset.t; if (!t) return;
+  if (t === 'disp' && hPin && !H) hLoad();
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b === e.target));
   ['audit', 'pick', 'ver', 'disp', 'set'].forEach(s => $(s).classList.toggle('hide', s !== t));
 });
