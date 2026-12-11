@@ -863,15 +863,16 @@ const boxesOf = t => { let b = 0; String(t || '').replace(/(\d+)\s*(box|boxes|ba
 function hRender() {
   const rows = hRows();
   if (!rows.length) { $('h_sum').innerHTML = '<p style="color:var(--mut)">No dispatches for these dates.</p>'; return; }
-  const group = (key) => { const m = {}; rows.forEach(o => { const k = o[key] || '—'; m[k] = m[k] || {n: 0, b: 0}; m[k].n++; m[k].b += boxesOf(o['Remarks']); }); return m; };
+  const norm = (key, v) => key === 'Vehicle No' ? String(v || '').toUpperCase().replace(/\s+/g, '').replace(/^([A-Z]{2})(\d{2})([A-Z]{1,3})(\d{3,4})$/, '$1 $2 $3 $4') : String(v || '').trim().replace(/\s+/g, ' ').toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
+  const group = (key) => { const m = {}; rows.forEach(o => { const k = norm(key, o[key]) || '—'; m[k] = m[k] || {n: 0, b: 0}; m[k].n++; m[k].b += boxesOf(o['Remarks']); }); return m; };
   const tbl = (title, m, kname) => '<table class="sum"><tr><th>' + kname + '</th><th>Dispatches</th><th>Boxes/bags*</th></tr>' +
     Object.keys(m).sort((a, b) => m[b].n - m[a].n).map(k => '<tr><td>' + esc(k) + '</td><td class="n">' + m[k].n + '</td><td class="n">' + (m[k].b || '') + '</td></tr>').join('') + '</table>';
   // km per vehicle from odometer readings in this period
-  const veh = {}; rows.forEach(o => { const km = Number(o['Odometer (km)']); if (!km) return; const v = String(o['Vehicle No'] || '').replace(/\s+/g, ' ').trim(); (veh[v] = veh[v] || []).push(km); });
+  const veh = {}; rows.forEach(o => { const km = Number(o['Odometer (km)']); if (!km) return; const v = norm('Vehicle No', o['Vehicle No']); (veh[v] = veh[v] || []).push(km); });
   const vk = Object.keys(veh);
   const kmT = vk.length ? '<table class="sum"><tr><th>Vehicle</th><th>First km</th><th>Last km</th><th>Km run</th></tr>' + vk.map(v => {
     const a = Math.min(...veh[v]), b = Math.max(...veh[v]); return '<tr><td>' + esc(v) + '</td><td class="n">' + a + '</td><td class="n">' + b + '</td><td class="n">' + (b - a) + '</td></tr>'; }).join('') + '</table>' : '';
-  $('h_sum').innerHTML = '<div class="tot">' + rows.length + ' dispatches · ' + new Set(rows.map(o => o['Party'])).size + ' parties · ' +
+  $('h_sum').innerHTML = '<div class="tot">' + rows.length + ' dispatches · ' + new Set(rows.map(o => norm('Party', o['Party']))).size + ' parties · ' +
     new Set(rows.map(o => String(o['Vehicle No']).replace(/\s+/g, ''))).size + ' vehicles</div>' +
     tbl('', group('Party'), 'Party') + tbl('', group('Vehicle No'), 'Vehicle') + kmT +
     '<p style="font-size:11px;color:var(--mut);margin:0">*Boxes/bags counted from remarks like "@ 13 box".</p>';
