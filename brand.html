@@ -59,19 +59,11 @@ summary::-webkit-details-marker{display:none}
 <header><h1 id="title">Bay Leaf Brand Portal</h1><div class="sub" id="sub">Bay Leaf Enterprise, Raipur</div><button class="out hide" id="logout">Log out</button></header>
 
 <div id="login">
-  <h3 style="margin:0">Brand partner login</h3>
-  <div id="stepM">
-    <p class="muted">Enter your registered mobile number</p>
-    <input id="mob" type="tel" inputmode="numeric" maxlength="10" placeholder="10-digit mobile">
-    <button class="btn" id="sendOtp">Send OTP</button>
-  </div>
-  <div id="stepO" class="hide">
-    <p class="muted" id="otpMsg"></p>
-    <input id="otp" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="6-digit OTP" style="letter-spacing:6px">
-    <button class="btn" id="verify">Verify &amp; open</button>
-    <p><a href="#" id="back" style="font-size:13px">Change number / resend OTP</a></p>
-  </div>
-  <p style="margin:14px 0 0"><a href="#" id="ownerLink" style="font-size:12px;color:#889">Bay Leaf owner view</a></p>
+  <h3 style="margin:0" id="lgTitle">Brand partner login</h3>
+  <p class="muted">Please open this page from the link shared by Bay Leaf Enterprise, or enter the access key.</p>
+  <input id="pw" type="password" autocomplete="current-password" placeholder="Access key">
+  <label class="muted" style="display:block;text-align:left"><input type="checkbox" id="remember" checked style="width:auto;margin:0 6px 0 0;padding:0">Keep me logged in on this phone</label>
+  <button class="btn" id="open" style="margin-top:10px">Open</button>
 </div>
 
 <nav id="nav" class="hide">
@@ -108,48 +100,41 @@ async function api(fn, arg){
   const r = await fetch(API_URL, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify({fn, arg})});
   const j = await r.json(); if(!j.ok) throw new Error(j.error); return j.data;
 }
-let D = null, TOKEN = ls.get('bpToken'), PO_F = {chain:'', status:'open', q:''};
+let D = null, PO_F = {chain:'', status:'open', q:''};
 const params = new URLSearchParams(location.search);
-let OWNER = null; try { OWNER = JSON.parse(sessionStorage.getItem('bpOwner')||'null'); } catch(e){}
-$('ownerLink').onclick = e => { e.preventDefault(); const pin = prompt('Owner PIN'); if(!pin) return; const b = prompt('Brand', 'Bambino') || 'Bambino';
-  OWNER = {pin, brand:b}; try{sessionStorage.setItem('bpOwner', JSON.stringify(OWNER));}catch(x){} load(); };
 
-/* ---------- login ---------- */
-$('sendOtp').onclick = async () => {
-  const m = $('mob').value.replace(/\D/g,''); if(m.length!==10) return toast('Enter your 10-digit mobile number');
-  $('sendOtp').disabled = true; toast('Sending OTP…', 8000);
-  try { const r = await api('requestOtp', {mobile:m}); $('otpMsg').textContent = 'OTP sent to ' + r.sentTo + '. It is valid for 10 minutes.';
-        $('stepM').classList.add('hide'); $('stepO').classList.remove('hide'); $('otp').focus(); toast('OTP sent'); }
-  catch(e){ toast(e.message, 6000); }
-  $('sendOtp').disabled = false;
+/* ---------- login (data is encrypted; the password unlocks it on this phone) ---------- */
+const BRAND = (params.get('b') || 'bambino').toLowerCase().replace(/[^a-z0-9-]/g, '');
+const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function unlock(pw){
+  const r = await fetch('data/' + BRAND + '.enc.json?t=' + Date.now()); if(!r.ok) throw new Error('Data not found');
+  const e = await r.json();
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey({name:'PBKDF2', salt:b64(e.salt), iterations:e.iter, hash:'SHA-256'}, base, {name:'AES-GCM', length:256}, false, ['decrypt']);
+  let plain; try { plain = await crypto.subtle.decrypt({name:'AES-GCM', iv:b64(e.iv)}, key, b64(e.ct)); } catch(x){ throw new Error('Wrong password'); }
+  return JSON.parse(new TextDecoder().decode(plain));
+}
+$('open').onclick = async () => {
+  const pw = $('pw').value; if(!pw) return toast('Enter the password');
+  $('open').disabled = true; toast('Opening…', 15000);
+  try { D = await unlock(pw); if($('remember').checked) ls.set('bp_'+BRAND, pw); show(); }
+  catch(e){ toast(e.message, 5000); }
+  $('open').disabled = false;
 };
-$('verify').onclick = async () => {
-  const otp = $('otp').value.trim(); if(!/^\d{6}$/.test(otp)) return toast('Enter the 6-digit OTP');
-  $('verify').disabled = true;
-  try { const r = await api('verifyOtp', {mobile:$('mob').value, otp}); TOKEN = r.token; ls.set('bpToken', TOKEN); ls.set('bpWho', (r.name||'') + ' · ' + r.mobile); load(); }
-  catch(e){ toast(e.message, 6000); }
-  $('verify').disabled = false;
-};
-$('otp').onkeydown = e => { if(e.key==='Enter') $('verify').click(); };
-$('mob').onkeydown = e => { if(e.key==='Enter') $('sendOtp').click(); };
-$('back').onclick = e => { e.preventDefault(); $('stepO').classList.add('hide'); $('stepM').classList.remove('hide'); };
-$('logout').onclick = () => { ls.del('bpToken'); ls.del('bpWho'); try{sessionStorage.removeItem('bpOwner')}catch(x){} location.reload(); };
-
+$('pw').onkeydown = e => { if(e.key==='Enter') $('open').click(); };
+$('logout').classList.add('hide');
 async function load(){
-  toast('Loading…', 20000);
-  try {
-    const arg = OWNER ? OWNER : {token:TOKEN};
-    D = await api('getBrandData', arg);
-  } catch(e){
-    toast(e.message, 6000);
-    if(/session|access|login/i.test(e.message)){ ls.del('bpToken'); TOKEN=null; }
-    if(OWNER && /PIN/i.test(e.message)){ OWNER=null; try{sessionStorage.removeItem('bpOwner')}catch(x){} }
-    return;
-  }
+  const hk = new URLSearchParams(location.hash.slice(1)).get('k');   // access key inside the shared link
+  if(hk) ls.set('bp_'+BRAND, hk);
+  const pw = ls.get('bp_'+BRAND); if(!pw) return;
+  toast('Loading…', 15000);
+  try { D = await unlock(pw); show(); } catch(e){ toast(e.message, 5000); if(/password/i.test(e.message)) ls.del('bp_'+BRAND); }
+}
+function show(){
   $('toast').style.display='none';
-  $('login').classList.add('hide'); $('nav').classList.remove('hide'); $('app').classList.remove('hide'); $('logout').classList.remove('hide');
+  $('login').classList.add('hide'); $('nav').classList.remove('hide'); $('app').classList.remove('hide'); 
   $('title').textContent = D.brand + ' · Bay Leaf Brand Portal';
-  $('sub').textContent = (ls.get('bpWho')||'Owner view') + ' · Data as on ' + D.generated;
+  $('sub').textContent = 'Data as on ' + D.generated;
   $('asof').textContent = 'Data from Bay Leaf billing (Vyapar) and chain POs, updated ' + D.generated + '.';
   render();
 }
@@ -274,7 +259,7 @@ $('xl').onclick = async () => {
   XLSX.writeFile(wb, D.brand+' - Bay Leaf Brand Report '+D.as_of+'.xlsx');
 };
 
-if (OWNER || TOKEN) load();
+load();
 </script>
 </body>
 </html>
