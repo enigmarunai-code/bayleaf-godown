@@ -52,6 +52,7 @@ table.sum tr:nth-child(even) td{background:#f7f9fc}table.sum td.n{text-align:rig
 #cam.hide{display:none}
 #cam video{flex:1;width:100%;min-height:0;object-fit:cover}
 #cam .guide{position:absolute;left:10%;right:10%;top:35%;height:22%;border:3px solid #4ade80;border-radius:10px;pointer-events:none}
+#cam.doc .guide{left:4%;right:4%;top:4%;height:auto;bottom:90px;border-color:#facc15}
 #cam .cbar{display:flex;gap:8px;align-items:center;padding:12px;background:#111;color:#fff}#cam .cbar span{flex:1;font-size:15px}
 .shots{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:6px}
 .shot{position:relative;aspect-ratio:1;border:2px dashed var(--line);border-radius:8px;background:#f7f9fc;display:flex;align-items:center;justify-content:center;text-align:center;font-size:11px;color:var(--mut);padding:2px;overflow:hidden}
@@ -297,7 +298,7 @@ table.sum tr:nth-child(even) td{background:#f7f9fc}table.sum td.n{text-align:rig
 </section>
 </main>
 <div id="cam" class="hide"><video id="cv" playsinline muted autoplay></video><div class="guide"></div>
-<div class="cbar"><span id="cmsg">Point the camera at the barcode</span><button class="btn alt" id="cstop">Close</button></div></div>
+<div class="cbar"><span id="cmsg">Point the camera at the barcode</span><button class="btn alt" id="cswitch" title="Switch camera">↻ Camera</button><button class="btn go hide" id="cshot">● Capture</button><button class="btn alt" id="cstop">Close</button></div></div>
 <div id="toast"></div>
 
 <script src="https://unpkg.com/@zxing/library@0.20.0/umd/index.min.js"></script>
@@ -522,11 +523,38 @@ async function liveDecode(v) {
   }
   return null;
 }
+/* always open the BACK camera: remembered choice -> exact back -> camera named back/rear -> any */
+async function backStream(w, h) {
+  const size = {width: {ideal: w}, height: {ideal: h}};
+  const id = store.get('camid', '');
+  if (id) { try { return await navigator.mediaDevices.getUserMedia({video: Object.assign({deviceId: {exact: id}}, size)}); } catch (e) { store.set('camid', ''); } }
+  try { return await navigator.mediaDevices.getUserMedia({video: Object.assign({facingMode: {exact: 'environment'}}, size)}); } catch (e) {}
+  const s = await navigator.mediaDevices.getUserMedia({video: Object.assign({facingMode: 'environment'}, size)});
+  const t = s.getVideoTracks()[0], st = t.getSettings ? t.getSettings() : {};
+  if (st.facingMode === 'user' || /front/i.test(t.label)) {     // browser gave the selfie camera: look for a back one by name
+    const cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+    const back = cams.find(d => /back|rear|environment|camera 0|camera2 0/i.test(d.label) && !/front/i.test(d.label));
+    if (back) { s.getTracks().forEach(x => x.stop()); return navigator.mediaDevices.getUserMedia({video: Object.assign({deviceId: {exact: back.deviceId}}, size)}); }
+  }
+  return s;
+}
+let camRestart = null;
+$('cswitch').addEventListener('click', async () => {
+  try {
+    const cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+    if (cams.length < 2) return toast('Only one camera found');
+    const cur = camStream && camStream.getVideoTracks()[0].getSettings().deviceId;
+    const next = cams[(cams.findIndex(d => d.deviceId === cur) + 1) % cams.length];
+    store.set('camid', next.deviceId); if (camRestart) camRestart();
+  } catch (e) { toast('Could not switch camera'); }
+});
 async function startCam(onCode) {
   if (liveBlocked || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return false;
   try {
-    camStream = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'environment', width: {ideal: 1920}, height: {ideal: 1080}}});
+    camStream = await backStream(1920, 1080);
   } catch (e) { liveBlocked = true; return false; }
+  camRestart = () => { stopCam(); startCam(onCode); };
+  $('cam').classList.remove('doc'); $('cshot').classList.add('hide');
   $('cam').classList.remove('hide'); $('cmsg').textContent = 'Point the camera at the barcode';
   const v = $('cv'); v.srcObject = camStream; await v.play().catch(() => {});
   camTimer = setInterval(async () => {
@@ -1085,7 +1113,25 @@ async function addFiles(files) {
   }
   toast(oPages.length + ' page(s) ready', 1500);
 }
-$('o_cam').addEventListener('click', () => $('o_file').click());
+async function docCam() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return $('o_file').click();
+  try { camStream = await backStream(3840, 2160); } catch (e) { return $('o_file').click(); }   // no live camera: use the phone camera app
+  camRestart = () => { stopCam(); docCam(); };
+  $('cam').classList.add('doc'); $('cshot').classList.remove('hide'); $('cam').classList.remove('hide');
+  $('cmsg').textContent = 'Fit the whole page inside the yellow box, hold steady';
+  const v = $('cv'); v.srcObject = camStream; await v.play().catch(() => {});
+}
+$('cshot').addEventListener('click', async () => {
+  if (!camStream) return;
+  const v = $('cv'); let blob = null;
+  try { if (window.ImageCapture) blob = await new ImageCapture(camStream.getVideoTracks()[0]).takePhoto(); } catch (e) {}
+  if (!blob) { const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext('2d').drawImage(v, 0, 0);
+    blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.95)); }
+  if (navigator.vibrate) navigator.vibrate(80);
+  stopCam(); await addFiles([blob]);
+  toast(oPages.length + ' page(s) ready. Tap Scan page for the next sheet.', 2500);
+});
+$('o_cam').addEventListener('click', docCam);
 $('o_gal').addEventListener('click', () => $('o_gfile').click());
 $('o_file').addEventListener('change', e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) addFiles(f); });
 $('o_gfile').addEventListener('change', e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) addFiles(f); });
