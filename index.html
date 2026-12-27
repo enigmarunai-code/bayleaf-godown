@@ -64,12 +64,13 @@ table.sum tr:nth-child(even) td{background:#f7f9fc}table.sum td.n{text-align:rig
 </style>
 </head>
 <body>
-<header><b>Bay Leaf Godown</b><small id="who">Loading items…</small></header>
+<header><img src="icon-192.png" alt="" style="width:34px;height:34px;border-radius:7px;float:left;margin-right:10px"><b>Bay Leaf Godown</b><small id="who">Loading items…</small></header>
 <nav>
   <button data-t="audit" class="on">Stock Audit</button>
   <button data-t="pick">PO Picking</button>
   <button data-t="ver">Verify Item</button>
   <button data-t="disp">Dispatch</button>
+  <button data-t="pod">POD / LR</button>
   <button data-t="set">Settings</button>
 </nav>
 <main>
@@ -192,6 +193,90 @@ table.sum tr:nth-child(even) td{background:#f7f9fc}table.sum td.n{text-align:rig
   </div>
 </section>
 
+<!-- ============ POD / INWARD LR ============ -->
+<section id="pod" class="hide">
+  <div class="card">
+    <div class="seg" id="o_mode"><button data-m="out" class="on">Delivery POD<br><small>to stores</small></button><button data-m="in">Company LR<br><small>short / damage</small></button><button data-m="pend">Pending PODs<br><small>not uploaded</small></button></div>
+  </div>
+
+  <div class="card" id="o_scancard">
+    <h3 id="o_scanh">1. Scan the signed POD</h3>
+    <p style="font-size:13px;color:var(--mut);margin:0 0 8px">Keep the page flat on a table, fill the screen with it, good light, no shadow. Add one page per sheet. It is saved as one clean PDF.</p>
+    <button class="btn wide" id="o_cam">Scan page</button>
+    <input type="file" id="o_file" accept="image/*" capture="environment" class="hide">
+    <button class="btn alt wide" id="o_gal" style="margin-top:6px">Pick from gallery / WhatsApp</button>
+    <input type="file" id="o_gfile" accept="image/*" multiple class="hide">
+    <label style="display:flex;gap:8px;align-items:center;color:var(--ink);font-size:14px;margin-top:8px"><input type="checkbox" id="o_bw" style="width:20px;height:20px"> Black &amp; white scan (sharper text; untick to keep stamp colours)</label>
+    <div class="thumbs" id="o_pages"></div>
+  </div>
+
+  <!-- outward POD -->
+  <div id="o_out">
+    <div class="card">
+      <h3>2. Invoice</h3>
+      <div id="o_match" class="info">Scan the POD and the invoice will be found from Vyapar automatically.</div>
+      <div class="row" style="margin-top:8px">
+        <button class="btn alt" id="o_recent">Pick from recent invoices</button>
+        <button class="btn alt" id="o_type">Type invoice no</button>
+      </div>
+      <div id="o_pick" class="hide" style="margin-top:8px"></div>
+      <div id="o_typebox" class="hide" style="margin-top:8px">
+        <div class="scan"><input id="o_inv" placeholder="e.g. DEC/794 or full BL/26-27/DEC/794"><button class="btn" id="o_find">Find</button></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>3. Delivery status</h3>
+      <div class="seg" id="o_status" style="grid-template-columns:1fr 1fr"><button data-s="Received OK" class="on">Received OK</button><button data-s="Short / Damage / Return">Short / Damage / Return</button></div>
+      <div id="o_detbox" class="hide"><label>What did the store mark on the POD? (item, qty, short / damage / return)</label><textarea id="o_det" rows="3"></textarea></div>
+      <label>Remarks</label><input id="o_rem">
+      <button class="btn go wide" id="o_send" style="margin-top:10px">Save POD to Drive</button>
+    </div>
+  </div>
+
+
+  <!-- pending PODs -->
+  <div id="o_pend" class="hide">
+    <div class="card">
+      <h3>Invoices without POD</h3>
+      <div id="q_lock" class="hide"><p style="font-size:13px;color:var(--mut);margin:0 0 6px">For the dispatch in-charge. Enter the PIN once on this phone.</p>
+        <div class="scan"><input id="q_pin" type="password" inputmode="numeric" placeholder="PIN"><button class="btn" id="q_open">Open</button></div></div>
+      <div id="q_body">
+        <div class="row"><div><label>Invoices from</label><input type="date" id="q_from"></div><div><label>&nbsp;</label><button class="btn wide" id="q_load">Refresh</button></div></div>
+        <input id="q_q" placeholder="Search store / party / vehicle / invoice" style="margin-top:8px">
+        <div id="q_sum" style="margin-top:8px"></div>
+        <div id="q_list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- inward LR -->
+  <div id="o_in" class="hide">
+    <div class="card">
+      <h3>2. Company &amp; LR details</h3>
+      <label>Company / Brand *</label><input id="l_co" list="brands" placeholder="e.g. Organic Tattva">
+      <datalist id="brands"></datalist>
+      <div class="row">
+        <div><label>Company invoice no</label><input id="l_inv"></div>
+        <div><label>LR no</label><input id="l_lr"></div>
+      </div>
+      <label>Transporter</label><input id="l_tr">
+    </div>
+    <div class="card">
+      <h3>3. Shortage / damage received</h3>
+      <p style="font-size:13px;color:var(--mut);margin:0 0 6px">Write the same on the LR before scanning. Leave empty if everything came in full.</p>
+      <label>Item</label><input id="l_item" list="itemnames" placeholder="Type item name">
+      <div class="row">
+        <div><label>Qty</label><input id="l_qty" inputmode="numeric"></div>
+        <div><label>Type</label><select id="l_type"><option>Short</option><option>Damage</option><option>Leakage</option><option>Expired / near expiry</option><option>Wrong item</option></select></div>
+      </div>
+      <button class="btn alt wide" id="l_add" style="margin-top:8px">Add line</button>
+      <div class="list" id="l_list" style="margin-top:6px"></div>
+      <label>Remarks</label><input id="l_rem">
+      <button class="btn go wide" id="l_send" style="margin-top:10px">Save LR to Drive</button>
+    </div>
+  </div>
+</section>
+
 <!-- ============ SETTINGS ============ -->
 <section id="set" class="hide">
   <div class="card">
@@ -217,6 +302,7 @@ table.sum tr:nth-child(even) td{background:#f7f9fc}table.sum td.n{text-align:rig
 
 <script src="https://unpkg.com/@zxing/library@0.20.0/umd/index.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script>
 {
 /* ---------- state ---------- */
@@ -919,6 +1005,240 @@ $('h_xl').addEventListener('click', async () => {
 });
 hLock(); if (hPin) { const t = new Date(), f = new Date(t); f.setDate(t.getDate() - 6); $('h_from').value = ymdL(f); $('h_to').value = ymdL(t); }
 
+
+/* ---------- POD / Inward LR: scanner-style PDF + Vyapar invoice match ---------- */
+let oMode = 'out', oPages = [], oSel = null, oStatus = 'Received OK', oRecent = null, lLines = [];
+$('o_bw').checked = store.get('podbw', false);
+$('o_bw').addEventListener('change', e => store.set('podbw', e.target.checked));
+
+/* find the sheet of paper in the photo (largest bright area) and crop to it */
+function paperBox(c) {
+  const s = scaled(c, 360), w = s.width, h = s.height;
+  const d = s.getContext('2d').getImageData(0, 0, w, h).data, g = new Uint8Array(w * h), hist = new Array(256).fill(0);
+  for (let i = 0; i < w * h; i++) { const v = (d[i * 4] * 77 + d[i * 4 + 1] * 150 + d[i * 4 + 2] * 29) >> 8; g[i] = v; hist[v]++; }
+  let sum = 0; for (let i = 0; i < 256; i++) sum += i * hist[i];
+  let sB = 0, wB = 0, best = 0, th = 128;                        // Otsu threshold
+  for (let t = 0; t < 256; t++) { wB += hist[t]; if (!wB) continue; const wF = w * h - wB; if (!wF) break;
+    sB += t * hist[t]; const mB = sB / wB, mF = (sum - sB) / wF, v = wB * wF * (mB - mF) * (mB - mF); if (v > best) { best = v; th = t; } }
+  const seen = new Uint8Array(w * h); let top = null;
+  for (let i = 0; i < w * h; i++) {
+    if (seen[i] || g[i] <= th) continue;
+    let n = 0, x0 = w, y0 = h, x1 = 0, y1 = 0; const st = [i]; seen[i] = 1;
+    while (st.length) { const p = st.pop(), x = p % w, y = (p / w) | 0; n++;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      [p - 1, p + 1, p - w, p + w].forEach(q => { if (q >= 0 && q < w * h && !seen[q] && g[q] > th && Math.abs((q % w) - x) <= 1) { seen[q] = 1; st.push(q); } }); }
+    if (!top || n > top.n) top = {n, x0, y0, x1, y1};
+  }
+  if (!top) return null;
+  const bw = top.x1 - top.x0, bh = top.y1 - top.y0;
+  if (bw * bh < 0.25 * w * h || bw * bh > 0.97 * w * h) return null;   // no clear page edge: keep the whole photo
+  const k = c.width / w, m = 4;
+  return {x: Math.max(0, (top.x0 - m) * k), y: Math.max(0, (top.y0 - m) * k), w: Math.min(c.width, (bw + 2 * m) * k), h: Math.min(c.height, (bh + 2 * m) * k)};
+}
+
+/* flatten light and shadows like a scanner app (colour or black & white) */
+function enhance(c, bw) {
+  const W = c.width, H = c.height, sw = Math.max(8, Math.round(W / 24)), sh = Math.max(8, Math.round(H / 24));
+  const sm = document.createElement('canvas'); sm.width = sw; sm.height = sh;
+  sm.getContext('2d').drawImage(c, 0, 0, sw, sh);
+  const sd = sm.getContext('2d').getImageData(0, 0, sw, sh);
+  for (let pass = 0; pass < 3; pass++) {                 // max filter: keep the paper, drop the ink
+    const src = new Uint8ClampedArray(sd.data);
+    for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) for (let ch = 0; ch < 3; ch++) {
+      let mx = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const xx = Math.min(sw - 1, Math.max(0, x + dx)), yy = Math.min(sh - 1, Math.max(0, y + dy));
+        const v = src[(yy * sw + xx) * 4 + ch]; if (v > mx) mx = v; }
+      sd.data[(y * sw + x) * 4 + ch] = mx; }
+  }
+  sm.getContext('2d').putImageData(sd, 0, 0);
+  const bg = document.createElement('canvas'); bg.width = W; bg.height = H;
+  const bx = bg.getContext('2d'); bx.imageSmoothingQuality = 'high'; bx.filter = 'blur(6px)'; bx.drawImage(sm, 0, 0, W, H);
+  const B = bx.getImageData(0, 0, W, H).data, ctx = c.getContext('2d'), img = ctx.getImageData(0, 0, W, H), P = img.data;
+  for (let i = 0; i < P.length; i += 4) {
+    const r = Math.min(255, P[i] * 255 / Math.max(B[i], 40)), g = Math.min(255, P[i + 1] * 255 / Math.max(B[i + 1], 40)), b = Math.min(255, P[i + 2] * 255 / Math.max(B[i + 2], 40));
+    if (bw) { const l = (r * 77 + g * 150 + b * 29) >> 8, o = l > 215 ? 255 : l < 110 ? 0 : (l - 110) * 255 / 105; P[i] = P[i + 1] = P[i + 2] = o; }
+    else { P[i] = (r - 45) * 1.3; P[i + 1] = (g - 45) * 1.3; P[i + 2] = (b - 45) * 1.3; }
+  }
+  ctx.putImageData(img, 0, 0); return c;
+}
+
+async function scanFile(f) {
+  const img = await loadImg(f);
+  let c = scaled(img, 2400);
+  const box = paperBox(c);
+  if (box) { const k = document.createElement('canvas'); k.width = Math.round(box.w); k.height = Math.round(box.h);
+    k.getContext('2d').drawImage(c, box.x, box.y, box.w, box.h, 0, 0, k.width, k.height); c = k; }
+  c = scaled(c, 2000);
+  enhance(c, $('o_bw').checked);
+  return {url: c.toDataURL('image/jpeg', 0.82), w: c.width, h: c.height, c};
+}
+function drawPages() {
+  $('o_pages').innerHTML = oPages.map((p, i) => '<img src="' + p.url + '" data-i="' + i + '" alt="Page ' + (i + 1) + '" style="width:96px;height:128px;object-fit:contain;background:#fff;border:1px solid var(--line)">').join('') +
+    (oPages.length ? '<p style="font-size:13px;width:100%;margin:4px 0">' + oPages.length + ' page(s). Tap a page to remove it.</p>' : '');
+}
+$('o_pages').addEventListener('click', e => { if (e.target.dataset.i != null) { oPages.splice(+e.target.dataset.i, 1); drawPages(); } });
+async function addFiles(files) {
+  for (const f of files) {
+    toast('Cleaning up the scan…', 20000);
+    try { const p = await scanFile(f); oPages.push(p); drawPages(); if (oPages.length === 1 && oMode === 'out' && !oSel) readInvoice(p.c); }
+    catch (e) { toast('Could not read that photo. Try again.'); }
+  }
+  toast(oPages.length + ' page(s) ready', 1500);
+}
+$('o_cam').addEventListener('click', () => $('o_file').click());
+$('o_gal').addEventListener('click', () => $('o_gfile').click());
+$('o_file').addEventListener('change', e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) addFiles(f); });
+$('o_gfile').addEventListener('change', e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) addFiles(f); });
+
+function makePdf() {
+  const J = window.jspdf && window.jspdf.jsPDF; if (!J) throw new Error('PDF maker did not load. Check internet and reopen the app.');
+  let doc = null;
+  oPages.forEach(p => {
+    const land = p.w > p.h, pw = land ? 297 : 210, ph = land ? 210 : 297, m = 6;
+    const r = Math.min((pw - 2 * m) / p.w, (ph - 2 * m) / p.h), w = p.w * r, h = p.h * r;
+    if (!doc) doc = new J({unit: 'mm', format: 'a4', orientation: land ? 'l' : 'p', compress: true});
+    else doc.addPage('a4', land ? 'l' : 'p');
+    doc.addImage(p.url, 'JPEG', (pw - w) / 2, (ph - h) / 2, w, h, undefined, 'FAST');
+  });
+  return doc.output('datauristring').split(',')[1];
+}
+
+/* ---------- read the invoice no from the POD and match it with Vyapar ---------- */
+function invCands(t) {
+  const T = String(t).toUpperCase(), out = new Set(), sep = '[\\/|\\\\I1L]';
+  const full = new RegExp('B\\s*L\\s*' + sep + '\\s*(\\d{2})\\s*[-–]\\s*(\\d{2})\\s*' + sep + '\\s*([A-Z]{3})\\s*' + sep + '\\s*([0-9OIL]{1,5})', 'g');
+  let m; while ((m = full.exec(T))) out.add('BL/' + m[1] + '-' + m[2] + '/' + m[3] + '/' + m[4].replace(/O/g, '0').replace(/[IL]/g, '1'));
+  const tail = /\b(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\s*[\/|\\]\s*(\d{2,5})\b/g;
+  while ((m = tail.exec(T))) out.add(m[1] + '/' + m[2]);
+  (T.match(/\b\d{10,14}\b/g) || []).forEach(x => out.add(x));     // PO numbers printed on the invoice
+  return [...out].slice(0, 12);
+}
+async function readInvoice(c) {
+  $('o_match').innerHTML = 'Reading the invoice number from the scan…';
+  try {
+    const top = document.createElement('canvas'); top.width = c.width; top.height = Math.round(c.height * 0.5);
+    top.getContext('2d').drawImage(c, 0, 0, c.width, top.height, 0, 0, top.width, top.height);
+    const cands = invCands(await ocrText(top));
+    if (!cands.length) { $('o_match').innerHTML = 'Could not read the invoice number. Tap <b>Pick from recent invoices</b>.'; return; }
+    showHits(await run('matchInvoice', {cands}), 'from scan');
+  } catch (e) { $('o_match').innerHTML = 'Could not check the invoice (' + esc(e.message) + '). Pick from recent invoices.'; }
+}
+function invCard(r) {
+  return '<b>' + esc(r.invoice) + '</b> · ' + fmtD(r.date) + '<br>' + esc(r.party) + (r.store ? ' · <b>' + esc(r.store) + '</b>' : '') +
+    '<br>₹' + Number(r.amount || 0).toLocaleString('en-IN') + (r.po ? ' · PO ' + esc(r.po) : '') + (r.vehicle ? ' · ' + esc(r.vehicle) : '');
+}
+function select(r) {
+  oSel = r;
+  $('o_match').innerHTML = '<span class="badge">✓ Invoice selected</span>' + (r.how ? ' <span style="font-size:12px;color:var(--mut)">' + esc(r.how) + '</span>' : '') +
+    '<div style="margin-top:6px">' + invCard(r) + '</div>';
+  $('o_pick').classList.add('hide'); $('o_typebox').classList.add('hide');
+}
+function showHits(hits, why) {
+  if (!hits.length) { $('o_match').innerHTML = 'No matching invoice found ' + why + '. Tap <b>Pick from recent invoices</b> or type it.'; return; }
+  if (hits.length === 1) return select(hits[0]);
+  oSel = null; window._hits = hits;
+  $('o_match').innerHTML = 'More than one invoice fits. Tap the right one:' + hits.map((r, i) => '<div class="hcard" data-h="' + i + '" style="cursor:pointer">' + invCard(r) + '</div>').join('');
+}
+$('o_match').addEventListener('click', e => { const el = e.target.closest('[data-h]'); if (el) select(window._hits[+el.dataset.h]); });
+$('o_recent').addEventListener('click', async () => {
+  $('o_typebox').classList.add('hide'); $('o_pick').classList.remove('hide');
+  $('o_pick').innerHTML = 'Loading invoices of the last 4 days…';
+  try { oRecent = await run('recentInvoices', {days: 4}); } catch (e) { $('o_pick').innerHTML = 'Could not load (' + esc(e.message) + ')'; return; }
+  $('o_pick').innerHTML = '<input id="o_q" placeholder="Search store / party / vehicle / invoice">' + '<div id="o_rl"></div>';
+  const draw = () => { const q = $('o_q').value.toLowerCase();
+    $('o_rl').innerHTML = oRecent.map((r, i) => [r, i]).filter(([r]) => !q || [r.invoice, r.party, r.store, r.vehicle, r.po].join(' ').toLowerCase().includes(q))
+      .slice(0, 60).map(([r, i]) => '<div class="hcard" data-r="' + i + '" style="cursor:pointer">' + invCard(r) + '</div>').join('') || '<p>No invoice found.</p>'; };
+  $('o_q').addEventListener('input', draw); draw();
+});
+$('o_pick').addEventListener('click', e => { const el = e.target.closest('[data-r]'); if (el) select(Object.assign({}, oRecent[+el.dataset.r], {how: 'Picked from list'})); });
+$('o_type').addEventListener('click', () => { $('o_pick').classList.add('hide'); $('o_typebox').classList.remove('hide'); $('o_inv').focus(); });
+$('o_find').addEventListener('click', async () => {
+  const v = $('o_inv').value.trim(); if (!v) return;
+  try { showHits((await run('matchInvoice', {cands: [v]})).map(r => Object.assign(r, {how: 'Typed'})), 'for ' + v); } catch (e) { toast(e.message); }
+});
+$('o_status').addEventListener('click', e => { const s = e.target.dataset.s; if (!s) return; oStatus = s;
+  $('o_status').querySelectorAll('button').forEach(b => b.classList.toggle('on', b === e.target)); $('o_detbox').classList.toggle('hide', s === 'Received OK'); });
+
+/* ---------- pending PODs (invoices billed in Vyapar, POD not uploaded) ---------- */
+let pRows = null;
+$('q_from').value = store.get('podfrom', '2026-12-28');
+function pPin() { return store.get('hpin', ''); }
+function pLock() { $('q_lock').classList.toggle('hide', !!pPin()); $('q_body').classList.toggle('hide', !pPin()); }
+$('q_open').addEventListener('click', () => { const v = $('q_pin').value.trim(); if (!v) return; store.set('hpin', v); hPin = v; pLock(); pLoad(); });
+async function pLoad() {
+  if (!pPin()) return pLock();
+  store.set('podfrom', $('q_from').value);
+  $('q_list').innerHTML = 'Loading…'; $('q_sum').innerHTML = '';
+  try { pRows = await run('pendingPOD', {pin: pPin(), from: $('q_from').value}); }
+  catch (e) { if (/PIN/i.test(e.message)) { store.set('hpin', ''); pLock(); } $('q_list').innerHTML = 'Could not load (' + esc(e.message) + ')'; return; }
+  pDraw();
+}
+function pDraw() {
+  const q = $('q_q').value.toLowerCase();
+  const rows = pRows.filter(r => !q || [r.invoice, r.party, r.store, r.vehicle, r.po, r.chain].join(' ').toLowerCase().includes(q));
+  const by = {}; rows.forEach(r => { const c = by[r.chain] = by[r.chain] || {n: 0, late: 0, amt: 0}; c.n++; c.amt += Number(r.amount) || 0; if (r.age >= 2) c.late++; });
+  const late = rows.filter(r => r.age >= 2).length;
+  $('q_sum').innerHTML = '<div class="info"><b style="color:var(--red)">' + late + ' overdue</b> (2+ days) · ' + (rows.length - late) + ' due today/yesterday · ' + rows.length + ' total</div>' +
+    '<table class="sum"><tr><th>Chain</th><th>Pending</th><th>Overdue</th><th>Value ₹</th></tr>' +
+    Object.keys(by).sort((a, b) => by[b].late - by[a].late || by[b].n - by[a].n).map(k => '<tr><td>' + esc(k) + '</td><td class="n">' + by[k].n + '</td><td class="n" style="color:var(--red);font-weight:700">' + (by[k].late || '') + '</td><td class="n">' + Math.round(by[k].amt).toLocaleString('en-IN') + '</td></tr>').join('') + '</table>';
+  $('q_list').innerHTML = rows.slice(0, 200).map((r, i) => {
+    const col = r.age >= 2 ? 'var(--red)' : r.age === 1 ? 'var(--amb)' : '#667085';
+    const tag = r.age >= 2 ? r.age + ' days – POD missing' : r.age === 1 ? 'Billed yesterday' : 'Billed today';
+    return '<div class="hcard" style="border-left:5px solid ' + col + ';padding-left:8px"><span class="badge" style="background:' + col + '">' + tag + '</span><div style="margin-top:4px">' + invCard(r) + '</div>' +
+      '<button class="btn alt" data-u="' + pRows.indexOf(r) + '" style="margin-top:6px;padding:8px 10px;min-height:36px;font-size:14px">Upload POD for this invoice</button></div>';
+  }).join('') || '<p>✓ All PODs uploaded for this period.</p>';
+}
+$('q_q').addEventListener('input', () => pRows && pDraw());
+$('q_load').addEventListener('click', pLoad);
+$('q_list').addEventListener('click', e => { const u = e.target.dataset.u; if (u == null) return;
+  $('o_mode').querySelector('[data-m=out]').click(); select(Object.assign({}, pRows[+u], {how: 'Picked from pending list'})); window.scrollTo(0, 0); toast('Now scan the POD for ' + pRows[+u].invoice); });
+
+$('o_mode').addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (!b) return; const m = b.dataset.m; oMode = m;
+  $('o_scancard').classList.toggle('hide', m === 'pend'); $('o_pend').classList.toggle('hide', m !== 'pend'); if (m === 'pend') { pLock(); if (pPin() && !pRows) pLoad(); }
+  $('o_mode').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+  $('o_out').classList.toggle('hide', m !== 'out'); $('o_in').classList.toggle('hide', m !== 'in');
+  $('o_scanh').textContent = m === 'out' ? '1. Scan the signed POD' : '1. Scan the LR / company invoice (with shortage marked)';
+  if (m === 'in') $('brands').innerHTML = [...new Set(M.items.map(r => r[2]).filter(Boolean))].sort().map(b => '<option value="' + esc(b) + '">').join('');
+});
+function resetPod() { oPages = []; drawPages(); oSel = null; $('o_match').innerHTML = 'Scan the POD and the invoice will be found from Vyapar automatically.';
+  ['o_det', 'o_rem', 'o_inv', 'l_inv', 'l_lr', 'l_tr', 'l_rem'].forEach(id => $(id).value = ''); lLines = []; drawLines(); }
+$('o_send').addEventListener('click', async () => {
+  if (!oPages.length) return toast('Scan the POD first');
+  if (!oSel) return toast('Select the invoice first');
+  if (oStatus !== 'Received OK' && !$('o_det').value.trim()) return toast('Write what the store marked short / damaged');
+  $('o_send').disabled = true; toast('Making PDF and uploading…', 90000);
+  try {
+    const r = await run('savePOD', {invoice: oSel.invoice, invDate: oSel.date, party: oSel.party, chain: oSel.chain, store: oSel.store, amount: oSel.amount,
+      po: oSel.po, matchedBy: oSel.how || '', status: oStatus, details: $('o_det').value.trim(), remarks: $('o_rem').value.trim(), staff,
+      pdf: makePdf(), pages: oPages.length});
+    toast('POD saved as PDF (' + oPages.length + ' page) in Drive › POD › ' + r.folder, 5000); if (pRows) pRows = pRows.filter(x => x.invoice !== oSel.invoice); resetPod();
+  } catch (e) { toast('Not saved. Check internet and try again. ' + e.message, 6000); }
+  $('o_send').disabled = false;
+});
+
+/* ---------- inward LR ---------- */
+function drawLines() {
+  $('l_list').innerHTML = lLines.map((l, i) => '<div class="it"><div>' + esc(l.item) + '<br><b>' + l.qty + ' pcs · ' + esc(l.type) + '</b></div><button class="x" data-i="' + i + '">Remove</button></div>').join('');
+}
+$('l_list').addEventListener('click', e => { if (e.target.dataset.i != null) { lLines.splice(+e.target.dataset.i, 1); drawLines(); } });
+$('l_add').addEventListener('click', () => {
+  const item = $('l_item').value.trim(), qty = +$('l_qty').value;
+  if (!item || !(qty > 0)) return toast('Enter item and quantity');
+  lLines.push({item, qty, type: $('l_type').value}); $('l_item').value = ''; $('l_qty').value = ''; drawLines();
+});
+$('l_send').addEventListener('click', async () => {
+  if (!$('l_co').value.trim()) return toast('Enter the company / brand');
+  if (!oPages.length) return toast('Scan the LR / invoice first');
+  $('l_send').disabled = true; toast('Making PDF and uploading…', 90000);
+  try {
+    const r = await run('saveInwardLR', {company: $('l_co').value.trim(), invoice: $('l_inv').value.trim(), lr: $('l_lr').value.trim(),
+      transporter: $('l_tr').value.trim(), lines: lLines, remarks: $('l_rem').value.trim(), staff, pdf: makePdf(), pages: oPages.length});
+    toast(r.claim ? 'LR saved. Shortage/damage logged for credit note follow-up.' : 'LR saved – received in full.', 5000);
+    resetPod(); $('l_co').value = '';
+  } catch (e) { toast('Not saved. Check internet and try again. ' + e.message, 6000); }
+  $('l_send').disabled = false;
+});
+
 /* ---------- settings + tabs ---------- */
 $('s_save').addEventListener('click', () => {
   staff = $('s_name').value.trim() || $('s_staff').value; store.set('staff', staff); showWho();
@@ -932,7 +1252,7 @@ document.querySelector('nav').addEventListener('click', e => {
   const t = e.target.dataset.t; if (!t) return;
   if (t === 'disp' && hPin && !H) hLoad();
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b === e.target));
-  ['audit', 'pick', 'ver', 'disp', 'set'].forEach(s => $(s).classList.toggle('hide', s !== t));
+  ['audit', 'pick', 'ver', 'disp', 'pod', 'set'].forEach(s => $(s).classList.toggle('hide', s !== t));
 });
 
 $('d_ver').value = staff;
