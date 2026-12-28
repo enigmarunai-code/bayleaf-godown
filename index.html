@@ -52,6 +52,10 @@ table.sum tr:nth-child(even) td{background:#f7f9fc}table.sum td.n{text-align:rig
 #cam.hide{display:none}
 #cam video{flex:1;width:100%;min-height:0;object-fit:cover}
 #cam .guide{position:absolute;left:10%;right:10%;top:35%;height:22%;border:3px solid #4ade80;border-radius:10px;pointer-events:none}
+#pv{position:fixed;inset:0;background:#111;z-index:9;display:flex;flex-direction:column;color:#fff}#pv.hide{display:none}
+.pvtop{padding:12px 14px;display:flex;gap:10px;align-items:baseline}.pvtop span{font-size:13px;color:#cbd5e1}
+.pvimg{flex:1;min-height:0;overflow:auto;display:flex;align-items:flex-start;justify-content:center;background:#222}.pvimg img{max-width:100%;background:#fff}
+.pvbar{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;padding:12px;background:#000}#pv_old{grid-template-columns:1fr 1fr}.pvbar.hide{display:none}
 #cam.doc .guide{left:4%;right:4%;top:4%;height:auto;bottom:90px;border-color:#facc15}
 #cam .cbar{display:flex;gap:8px;align-items:center;padding:12px;background:#111;color:#fff}#cam .cbar span{flex:1;font-size:15px}
 .shots{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:6px}
@@ -202,8 +206,8 @@ table.sum tr:nth-child(even) td{background:#f7f9fc}table.sum td.n{text-align:rig
 
   <div class="card" id="o_scancard">
     <h3 id="o_scanh">1. Scan the signed POD</h3>
-    <p style="font-size:13px;color:var(--mut);margin:0 0 8px">Keep the page flat on a table, fill the screen with it, good light, no shadow. Add one page per sheet. It is saved as one clean PDF.</p>
-    <button class="btn wide" id="o_cam">Scan page</button>
+    <p style="font-size:13px;color:var(--mut);margin:0 0 8px">Keep the page flat on a table, fill the screen with it, good light, no shadow. For a bill with 2, 3 or 4 pages, tap <b>+ Next page</b> after each page – all pages go into one PDF.</p>
+    <button class="btn wide" id="o_cam">Scan page(s)</button>
     <input type="file" id="o_file" accept="image/*" capture="environment" class="hide">
     <button class="btn alt wide" id="o_gal" style="margin-top:6px">Pick from gallery / WhatsApp</button>
     <input type="file" id="o_gfile" accept="image/*" multiple class="hide">
@@ -299,6 +303,10 @@ table.sum tr:nth-child(even) td{background:#f7f9fc}table.sum td.n{text-align:rig
 </main>
 <div id="cam" class="hide"><video id="cv" playsinline muted autoplay></video><div class="guide"></div>
 <div class="cbar"><span id="cmsg">Point the camera at the barcode</span><button class="btn alt" id="cswitch" title="Switch camera">↻ Camera</button><button class="btn go hide" id="cshot">● Capture</button><button class="btn alt" id="cstop">Close</button></div></div>
+<div id="pv" class="hide"><div class="pvtop"><b id="pv_t">Page 1</b><span id="pv_h">Check that all text is clear</span></div>
+<div class="pvimg"><img id="pv_img" alt="Scan preview"></div>
+<div class="pvbar" id="pv_new"><button class="btn alt" id="pv_retake">↺ Retake</button><button class="btn" id="pv_next">+ Next page</button><button class="btn go" id="pv_done">✓ Done</button></div>
+<div class="pvbar hide" id="pv_old"><button class="btn alt" id="pv_del" style="color:var(--red)">Delete page</button><button class="btn" id="pv_close">Close</button></div></div>
 <div id="toast"></div>
 
 <script src="https://unpkg.com/@zxing/library@0.20.0/umd/index.min.js"></script>
@@ -1102,9 +1110,23 @@ async function scanFile(f) {
 }
 function drawPages() {
   $('o_pages').innerHTML = oPages.map((p, i) => '<img src="' + p.url + '" data-i="' + i + '" alt="Page ' + (i + 1) + '" style="width:96px;height:128px;object-fit:contain;background:#fff;border:1px solid var(--line)">').join('') +
-    (oPages.length ? '<p style="font-size:13px;width:100%;margin:4px 0">' + oPages.length + ' page(s). Tap a page to remove it.</p>' : '');
+    (oPages.length ? '<p style="font-size:13px;width:100%;margin:4px 0">' + oPages.length + ' page(s) in this PDF. Tap a page to view or delete it.</p>' : '');
 }
-$('o_pages').addEventListener('click', e => { if (e.target.dataset.i != null) { oPages.splice(+e.target.dataset.i, 1); drawPages(); } });
+let pvIdx = -1;
+function showPreview(i, fresh) {
+  pvIdx = i; $('pv_img').src = oPages[i].url;
+  $('pv_t').textContent = 'Page ' + (i + 1) + ' of ' + oPages.length;
+  $('pv_h').textContent = fresh ? 'Zoom in and check the text is clear' : '';
+  $('pv_new').classList.toggle('hide', !fresh); $('pv_old').classList.toggle('hide', !!fresh);
+  $('pv').classList.remove('hide'); $('pv').querySelector('.pvimg').scrollTop = 0;
+}
+function hidePreview() { $('pv').classList.add('hide'); $('pv_img').src = ''; }
+$('o_pages').addEventListener('click', e => { if (e.target.dataset.i != null) showPreview(+e.target.dataset.i, false); });
+$('pv_retake').addEventListener('click', () => { oPages.splice(pvIdx, 1); drawPages(); hidePreview(); docCam(); });
+$('pv_next').addEventListener('click', () => { hidePreview(); docCam(); });
+$('pv_done').addEventListener('click', () => { hidePreview(); toast(oPages.length + ' page(s) ready – one PDF', 2000); });
+$('pv_del').addEventListener('click', () => { oPages.splice(pvIdx, 1); drawPages(); hidePreview(); });
+$('pv_close').addEventListener('click', hidePreview);
 async function addFiles(files) {
   for (const f of files) {
     toast('Cleaning up the scan…', 20000);
@@ -1118,7 +1140,7 @@ async function docCam() {
   try { camStream = await backStream(3840, 2160); } catch (e) { return $('o_file').click(); }   // no live camera: use the phone camera app
   camRestart = () => { stopCam(); docCam(); };
   $('cam').classList.add('doc'); $('cshot').classList.remove('hide'); $('cam').classList.remove('hide');
-  $('cmsg').textContent = 'Fit the whole page inside the yellow box, hold steady';
+  $('cmsg').textContent = (oPages.length ? 'Page ' + (oPages.length + 1) + ': ' : '') + 'Fit the whole page inside the yellow box, hold steady';
   const v = $('cv'); v.srcObject = camStream; await v.play().catch(() => {});
 }
 $('cshot').addEventListener('click', async () => {
@@ -1128,8 +1150,8 @@ $('cshot').addEventListener('click', async () => {
   if (!blob) { const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext('2d').drawImage(v, 0, 0);
     blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.95)); }
   if (navigator.vibrate) navigator.vibrate(80);
-  stopCam(); await addFiles([blob]);
-  toast(oPages.length + ' page(s) ready. Tap Scan page for the next sheet.', 2500);
+  stopCam(); const n = oPages.length; await addFiles([blob]);
+  if (oPages.length > n) showPreview(oPages.length - 1, true);
 });
 $('o_cam').addEventListener('click', docCam);
 $('o_gal').addEventListener('click', () => $('o_gfile').click());
