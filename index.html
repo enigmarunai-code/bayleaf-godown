@@ -59,7 +59,9 @@ table.sum tr:nth-child(even) td{background:#f7f9fc}table.sum td.n{text-align:rig
 .pvtop{padding:12px 14px;display:flex;gap:10px;align-items:baseline}.pvtop span{font-size:13px;color:#cbd5e1}
 .pvimg{flex:1;min-height:0;overflow:auto;display:flex;align-items:flex-start;justify-content:center;background:#222}.pvimg img{max-width:100%;background:#fff}
 .pvbar{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;padding:12px;background:#000}#pv_old{grid-template-columns:1fr 1fr}.pvbar.hide{display:none}
-#cam.doc .guide{left:4%;right:4%;top:4%;height:auto;bottom:90px;border-color:#facc15}
+#cam.doc .guide{border:4px solid #facc15;border-radius:4px;box-shadow:0 0 0 9999px rgba(0,0,0,.55)}
+#cam .gbtn{position:absolute;top:10px;right:10px;z-index:2}
+#cam .cbar{position:relative;z-index:3;flex-wrap:wrap}#cam.doc .cbar span{flex-basis:100%;font-size:14px}#cam.doc .cbar .btn{flex:1}
 #cam .cbar{display:flex;gap:8px;align-items:center;padding:12px;background:#111;color:#fff}#cam .cbar span{flex:1;font-size:15px}
 .shots{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:6px}
 .shot{position:relative;aspect-ratio:1;border:2px dashed var(--line);border-radius:8px;background:#f7f9fc;display:flex;align-items:center;justify-content:center;text-align:center;font-size:11px;color:var(--mut);padding:2px;overflow:hidden}
@@ -304,7 +306,7 @@ table.sum tr:nth-child(even) td{background:#f7f9fc}table.sum td.n{text-align:rig
   </div>
 </section>
 </main>
-<div id="cam" class="hide"><video id="cv" playsinline muted autoplay></video><div class="guide"></div>
+<div id="cam" class="hide"><video id="cv" playsinline muted autoplay></video><div class="guide"></div><button class="btn alt gbtn hide" id="crot">⟲ Landscape page</button>
 <div class="cbar"><span id="cmsg">Point the camera at the barcode</span><button class="btn alt" id="cswitch" title="Switch camera">↻ Camera</button><button class="btn go hide" id="cshot">● Capture</button><button class="btn alt" id="cstop">Close</button></div></div>
 <div id="pv" class="hide"><div class="pvtop"><b id="pv_t">Page 1</b><span id="pv_h">Check that all text is clear</span></div>
 <div class="pvimg"><img id="pv_img" alt="Scan preview"></div>
@@ -569,7 +571,7 @@ async function startCam(onCode) {
     camStream = await backStream(1920, 1080);
   } catch (e) { liveBlocked = true; return false; }
   camRestart = () => { stopCam(); startCam(onCode); };
-  $('cam').classList.remove('doc'); $('cshot').classList.add('hide');
+  $('cam').classList.remove('doc'); $('cshot').classList.add('hide'); $('crot').classList.add('hide'); clearGuide();
   $('cam').classList.remove('hide'); $('cmsg').textContent = 'Point the camera at the barcode';
   const v = $('cv'); v.srcObject = camStream; await v.play().catch(() => {});
   camTimer = setInterval(async () => {
@@ -1222,25 +1224,48 @@ async function addFiles(files) {
   }
   toast(oPages.length + ' page(s) ready', 1500);
 }
+let docLand = false;
+function layoutGuide() {           // page-shaped frame centred on the live picture
+  const g = $('cam').querySelector('.guide'), r = $('cv').getBoundingClientRect(), m = 18;
+  const ratio = docLand ? 1 / 1.414 : 1.414;                      // height / width
+  let w = r.width - 2 * m, h = w * ratio;
+  if (h > r.height - 2 * m) { h = r.height - 2 * m; w = h / ratio; }
+  Object.assign(g.style, {left: (r.left + (r.width - w) / 2) + 'px', top: (r.top + (r.height - h) / 2) + 'px', width: w + 'px', height: h + 'px', right: 'auto', bottom: 'auto'});
+}
+function clearGuide() { const g = $('cam').querySelector('.guide'); ['left', 'top', 'width', 'height', 'right', 'bottom'].forEach(k => g.style[k] = ''); }
+/* the part of the video frame that is inside the on-screen frame (video is shown with object-fit: cover) */
+function guideCrop() {
+  const v = $('cv'), r = v.getBoundingClientRect(), g = $('cam').querySelector('.guide').getBoundingClientRect();
+  const vw = v.videoWidth, vh = v.videoHeight, s = Math.max(r.width / vw, r.height / vh);
+  const ox = r.left + (r.width - vw * s) / 2, oy = r.top + (r.height - vh * s) / 2;
+  const x = Math.max(0, (g.left + 3 - ox) / s), y = Math.max(0, (g.top + 3 - oy) / s);
+  const w = Math.min(vw - x, (g.width - 6) / s), h = Math.min(vh - y, (g.height - 6) / s);
+  const c = document.createElement('canvas'); c.width = Math.round(w); c.height = Math.round(h);
+  c.getContext('2d').drawImage(v, x, y, w, h, 0, 0, c.width, c.height); return c;
+}
 async function docCam() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return $('o_file').click();
   try { camStream = await backStream(3840, 2160); } catch (e) { return $('o_file').click(); }   // no live camera: use the phone camera app
   camRestart = () => { stopCam(); docCam(); };
   $('cam').classList.add('doc'); $('cshot').classList.remove('hide'); $('cam').classList.remove('hide');
-  $('cmsg').textContent = (oPages.length ? 'Page ' + (oPages.length + 1) + ': ' : '') + 'Fit the whole page inside the yellow box, hold steady';
+  $('cmsg').textContent = (oPages.length ? 'Page ' + (oPages.length + 1) + ': ' : '') + 'Fit the page inside the yellow frame – only the frame is saved';
   const v = $('cv'); v.srcObject = camStream; await v.play().catch(() => {});
+  $('crot').classList.remove('hide'); layoutGuide(); setTimeout(layoutGuide, 400);
 }
 $('cshot').addEventListener('click', async () => {
   if (!camStream) return;
-  const v = $('cv'); let blob = null;
-  try { if (window.ImageCapture) blob = await new ImageCapture(camStream.getVideoTracks()[0]).takePhoto(); } catch (e) {}
-  if (!blob) { const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext('2d').drawImage(v, 0, 0);
-    blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.95)); }
+  const crop = guideCrop();                       // exactly what is inside the yellow frame
   if (navigator.vibrate) navigator.vibrate(80);
-  stopCam(); const n = oPages.length; await addFiles([blob]);
-  if (oPages.length > n) showPreview(oPages.length - 1, true);
+  stopCam(); toast('Cleaning up the scan…', 20000);
+  await new Promise(r => setTimeout(r, 30));
+  const p = finishPage(scaled(crop, 2400), null, $('o_bw').checked);
+  oPages.push(p); drawPages(); toast(oPages.length + ' page(s)', 800);
+  if (oPages.length === 1 && oMode === 'out' && !oSel) readInvoice(p.c);
+  showPreview(oPages.length - 1, true);
 });
 $('o_cam').addEventListener('click', docCam);
+$('crot').addEventListener('click', () => { docLand = !docLand; $('crot').textContent = docLand ? '⟲ Portrait page' : '⟲ Landscape page'; layoutGuide(); });
+window.addEventListener('resize', () => { if ($('cam').classList.contains('doc') && camStream) layoutGuide(); });
 $('o_gal').addEventListener('click', () => $('o_gfile').click());
 $('o_file').addEventListener('change', e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) addFiles(f); });
 $('o_gfile').addEventListener('change', e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) addFiles(f); });
