@@ -306,7 +306,7 @@ table.sum tr:nth-child(even) td{background:#f7f9fc}table.sum td.n{text-align:rig
   </div>
 </section>
 </main>
-<div id="cam" class="hide"><video id="cv" playsinline muted autoplay></video><div class="guide"></div><button class="btn alt gbtn hide" id="crot">⟲ Landscape page</button>
+<div id="cam" class="hide"><video id="cv" playsinline muted autoplay></video><div class="guide"></div><button class="btn alt gbtn hide" id="crot">⟲ Landscape page</button><button class="btn alt gbtn hide" id="cauto" style="left:10px;right:auto">Auto: ON</button>
 <div class="cbar"><span id="cmsg">Point the camera at the barcode</span><button class="btn alt" id="cswitch" title="Switch camera">↻ Camera</button><button class="btn go hide" id="cshot">● Capture</button><button class="btn alt" id="cstop">Close</button></div></div>
 <div id="pv" class="hide"><div class="pvtop"><b id="pv_t">Page 1</b><span id="pv_h">Check that all text is clear</span></div>
 <div class="pvimg"><img id="pv_img" alt="Scan preview"></div>
@@ -518,7 +518,7 @@ async function decodeCanvas(c) {
 let camStream = null, camTimer = null, camBusy = false, liveBlocked = false;
 const autoReopen = () => $('s_auto').checked;
 function stopCam() {
-  clearInterval(camTimer); camTimer = null;
+  clearInterval(camTimer); camTimer = null; if (typeof autoStop === 'function') autoStop();
   if (camStream) camStream.getTracks().forEach(t => t.stop());
   camStream = null; $('cv').srcObject = null; $('cam').classList.add('hide');
 }
@@ -571,7 +571,7 @@ async function startCam(onCode) {
     camStream = await backStream(1920, 1080);
   } catch (e) { liveBlocked = true; return false; }
   camRestart = () => { stopCam(); startCam(onCode); };
-  $('cam').classList.remove('doc'); $('cshot').classList.add('hide'); $('crot').classList.add('hide'); clearGuide();
+  $('cam').classList.remove('doc'); $('cshot').classList.add('hide'); $('crot').classList.add('hide'); $('cauto').classList.add('hide'); clearGuide();
   $('cam').classList.remove('hide'); $('cmsg').textContent = 'Point the camera at the barcode';
   const v = $('cv'); v.srcObject = camStream; await v.play().catch(() => {});
   camTimer = setInterval(async () => {
@@ -1234,14 +1234,39 @@ function layoutGuide() {           // page-shaped frame centred on the live pict
 }
 function clearGuide() { const g = $('cam').querySelector('.guide'); ['left', 'top', 'width', 'height', 'right', 'bottom'].forEach(k => g.style[k] = ''); }
 /* the part of the video frame that is inside the on-screen frame (video is shown with object-fit: cover) */
-function guideCrop() {
+function guideCrop(outW, outH) {
   const v = $('cv'), r = v.getBoundingClientRect(), g = $('cam').querySelector('.guide').getBoundingClientRect();
   const vw = v.videoWidth, vh = v.videoHeight, s = Math.max(r.width / vw, r.height / vh);
   const ox = r.left + (r.width - vw * s) / 2, oy = r.top + (r.height - vh * s) / 2;
   const x = Math.max(0, (g.left + 3 - ox) / s), y = Math.max(0, (g.top + 3 - oy) / s);
   const w = Math.min(vw - x, (g.width - 6) / s), h = Math.min(vh - y, (g.height - 6) / s);
-  const c = document.createElement('canvas'); c.width = Math.round(w); c.height = Math.round(h);
+  const c = document.createElement('canvas'); c.width = outW || Math.round(w); c.height = outH || Math.round(h);
   c.getContext('2d').drawImage(v, x, y, w, h, 0, 0, c.width, c.height); return c;
+}
+/* auto capture: page in frame + phone steady ~1.5 s -> take the picture */
+let autoOn = store.get('autocap', true), autoTimer = null, autoPrev = null, autoStable = 0, autoArmed = true, autoBusy = false;
+function autoStop() { clearInterval(autoTimer); autoTimer = null; autoPrev = null; autoStable = 0; }
+function autoStart(needMove) {
+  autoStop(); autoArmed = !needMove; if (!autoOn) return;
+  autoTimer = setInterval(() => {
+    const v = $('cv'); if (!camStream || !v.videoWidth || autoBusy) return;
+    let d; try { d = guideCrop(48, 68).getContext('2d').getImageData(0, 0, 48, 68).data; } catch (e) { return; }
+    const n = 48 * 68, g = new Float32Array(n); let m = 0;
+    for (let i = 0; i < n; i++) { g[i] = (d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2]) / 3; m += g[i]; } m /= n;
+    let sd = 0; for (let i = 0; i < n; i++) sd += (g[i] - m) * (g[i] - m); sd = Math.sqrt(sd / n);
+    if (!autoPrev) { autoPrev = g; return; }                    // first frame: nothing to compare yet
+    let diff = 0; for (let i = 0; i < n; i++) diff += Math.abs(g[i] - autoPrev[i]); diff /= n;
+    autoPrev = g;
+    const pre = oPages.length ? 'Page ' + (oPages.length + 1) + ': ' : '';
+    if (diff > 9) { autoArmed = true; autoStable = 0; $('cmsg').textContent = pre + 'Fit the page in the frame and hold steady'; return; }
+    const looksLikePage = m > 75 && sd > 14;                       // bright paper with printing on it
+    if (!autoArmed) { $('cmsg').textContent = pre + 'Change to the next page'; return; }
+    if (!looksLikePage) { autoStable = 0; $('cmsg').textContent = pre + 'Bring the page inside the yellow frame'; return; }
+    autoStable += 250;
+    const left = Math.ceil((1500 - autoStable) / 500);
+    if (autoStable >= 1500) { autoStop(); $('cmsg').textContent = 'Capturing…'; $('cshot').click(); }
+    else $('cmsg').textContent = pre + 'Hold steady… ' + left;
+  }, 250);
 }
 async function docCam() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return $('o_file').click();
@@ -1250,10 +1275,11 @@ async function docCam() {
   $('cam').classList.add('doc'); $('cshot').classList.remove('hide'); $('cam').classList.remove('hide');
   $('cmsg').textContent = (oPages.length ? 'Page ' + (oPages.length + 1) + ': ' : '') + 'Fit the page inside the yellow frame – only the frame is saved';
   const v = $('cv'); v.srcObject = camStream; await v.play().catch(() => {});
-  $('crot').classList.remove('hide'); layoutGuide(); setTimeout(layoutGuide, 400);
+  $('crot').classList.remove('hide'); $('cauto').classList.remove('hide'); layoutGuide(); setTimeout(layoutGuide, 400);
+  autoStart(oPages.length > 0);
 }
 $('cshot').addEventListener('click', async () => {
-  if (!camStream) return;
+  if (!camStream || autoBusy) return; autoBusy = true; autoStop();
   const crop = guideCrop();                       // exactly what is inside the yellow frame
   if (navigator.vibrate) navigator.vibrate(80);
   stopCam(); toast('Cleaning up the scan…', 20000);
@@ -1261,9 +1287,11 @@ $('cshot').addEventListener('click', async () => {
   const p = finishPage(scaled(crop, 2400), null, $('o_bw').checked);
   oPages.push(p); drawPages(); toast(oPages.length + ' page(s)', 800);
   if (oPages.length === 1 && oMode === 'out' && !oSel) readInvoice(p.c);
-  showPreview(oPages.length - 1, true);
+  showPreview(oPages.length - 1, true); autoBusy = false;
 });
 $('o_cam').addEventListener('click', docCam);
+$('cauto').textContent = 'Auto: ' + (autoOn ? 'ON' : 'OFF');
+$('cauto').addEventListener('click', () => { autoOn = !autoOn; store.set('autocap', autoOn); $('cauto').textContent = 'Auto: ' + (autoOn ? 'ON' : 'OFF'); if (autoOn) autoStart(false); else { autoStop(); $('cmsg').textContent = 'Tap Capture'; } });
 $('crot').addEventListener('click', () => { docLand = !docLand; $('crot').textContent = docLand ? '⟲ Portrait page' : '⟲ Landscape page'; layoutGuide(); });
 window.addEventListener('resize', () => { if ($('cam').classList.contains('doc') && camStream) layoutGuide(); });
 $('o_gal').addEventListener('click', () => $('o_gfile').click());
