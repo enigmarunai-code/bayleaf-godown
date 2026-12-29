@@ -222,8 +222,8 @@ table.sum tr:nth-child(even) td{background:#f7f9fc}table.sum td.n{text-align:rig
 
   <!-- outward POD -->
   <div id="o_out">
-    <div class="card">
-      <h3>2. Invoice</h3>
+    <div class="card hide" id="o_invcard">
+      <h3>Invoice</h3>
       <div id="o_match" class="info">Scan the POD and the invoice will be found from Vyapar automatically.</div>
       <div class="row" style="margin-top:8px">
         <button class="btn alt" id="o_recent">Pick from recent invoices</button>
@@ -235,7 +235,7 @@ table.sum tr:nth-child(even) td{background:#f7f9fc}table.sum td.n{text-align:rig
       </div>
     </div>
     <div class="card">
-      <h3>3. Delivery status</h3>
+      <h3>2. Delivery status</h3>
       <div class="seg" id="o_status" style="grid-template-columns:1fr 1fr"><button data-s="Received OK" class="on">Received OK</button><button data-s="Short / Damage / Return">Short / Damage / Return</button></div>
       <div id="o_detbox" class="hide"><label>What did the store mark on the POD? (item, qty, short / damage / return)</label><textarea id="o_det" rows="3"></textarea></div>
       <label>Remarks</label><input id="o_rem">
@@ -1342,6 +1342,7 @@ function select(r) {
   $('o_pick').classList.add('hide'); $('o_typebox').classList.add('hide');
 }
 function showHits(hits, why) {
+  if (why === 'from scan') { const h = hits.filter(r => /Invoice no read|PO no read/.test(r.how || '')); if (h.length === 1) oSel = h[0]; return; }   // quiet: no staff step
   if (!hits.length) { $('o_match').innerHTML = 'No matching invoice found ' + why + '. Tap <b>Pick from recent invoices</b> or type it.'; return; }
   if (hits.length === 1) return select(hits[0]);
   oSel = null; window._hits = hits;
@@ -1412,14 +1413,14 @@ function resetPod() { oPages = []; drawPages(); oSel = null; $('o_match').innerH
   ['o_det', 'o_rem', 'o_inv', 'l_inv', 'l_lr', 'l_tr', 'l_rem'].forEach(id => $(id).value = ''); lLines = []; drawLines(); }
 $('o_send').addEventListener('click', async () => {
   if (!oPages.length) return toast('Scan the POD first');
-  if (!oSel) return toast('Select the invoice first');
   if (oStatus !== 'Received OK' && !$('o_det').value.trim()) return toast('Write what the store marked short / damaged');
   $('o_send').disabled = true; toast('Making PDF and uploading…', 90000);
   try {
-    const r = await run('savePOD', {invoice: oSel.invoice, invDate: oSel.date, party: oSel.party, chain: oSel.chain, store: oSel.store, amount: oSel.amount,
-      po: oSel.po, matchedBy: oSel.how || '', status: oStatus, details: $('o_det').value.trim(), remarks: $('o_rem').value.trim(), staff,
+    const S = oSel || {};
+    const r = await run('savePOD', {invoice: S.invoice || '', invDate: S.date || '', party: S.party || '', chain: S.chain || '', store: S.store || '', amount: S.amount || '',
+      po: S.po || '', matchedBy: S.how || 'Not matched – sorted later from the scan', status: oStatus, details: $('o_det').value.trim(), remarks: $('o_rem').value.trim(), staff,
       pdf: makePdf(), pages: oPages.length});
-    toast('POD saved as PDF (' + oPages.length + ' page) in Drive › POD › ' + r.folder, 5000); if (pRows) pRows = pRows.filter(x => x.invoice !== oSel.invoice); resetPod();
+    toast('POD saved as PDF (' + oPages.length + ' page) in Drive › POD › ' + r.folder, 5000); if (pRows && oSel) pRows = pRows.filter(x => x.invoice !== oSel.invoice); resetPod();
   } catch (e) { toast('Not saved. Check internet and try again. ' + e.message, 6000); }
   $('o_send').disabled = false;
 });
