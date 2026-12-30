@@ -57,7 +57,8 @@ table.sum tr:nth-child(even) td{background:#f7f9fc}table.sum td.n{text-align:rig
 .pvcrop{padding:8px 12px 0;background:#000;text-align:center}.pvcrop .btn{width:100%}
 #pv{position:fixed;inset:0;background:#111;z-index:9;display:flex;flex-direction:column;color:#fff}#pv.hide{display:none}
 .pvtop{padding:12px 14px;display:flex;gap:10px;align-items:baseline}.pvtop span{font-size:13px;color:#cbd5e1}
-.pvimg{flex:1;min-height:0;overflow:auto;display:flex;align-items:flex-start;justify-content:center;background:#222}.pvimg img{max-width:100%;background:#fff}
+.pvimg{flex:1;min-height:0;overflow:auto;background:#222;touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch}.pvimg img{display:block;margin:0 auto;width:100%;max-width:none;background:#fff}
+.pvcrop{display:flex;gap:8px;align-items:center}.pvz{display:flex;gap:6px;margin-left:auto}#pv_crop{flex:1;width:auto}.pvz .btn{width:auto;min-width:52px;padding-left:10px;padding-right:10px}
 .pvbar{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;padding:12px;background:#000}#pv_old{grid-template-columns:1fr 1fr}.pvbar.hide{display:none}
 #cam.doc .guide{border:4px solid #facc15;border-radius:4px;box-shadow:0 0 0 9999px rgba(0,0,0,.55)}
 #cam .gbtn{position:absolute;top:10px;right:10px;z-index:2}
@@ -310,7 +311,7 @@ table.sum tr:nth-child(even) td{background:#f7f9fc}table.sum td.n{text-align:rig
 <div class="cbar"><span id="cmsg">Point the camera at the barcode</span><button class="btn alt" id="cswitch" title="Switch camera">↻ Camera</button><button class="btn go hide" id="cshot">● Capture</button><button class="btn alt" id="cstop">Close</button></div></div>
 <div id="pv" class="hide"><div class="pvtop"><b id="pv_t">Page 1</b><span id="pv_h">Check that all text is clear</span></div>
 <div class="pvimg"><img id="pv_img" alt="Scan preview"></div>
-<div class="pvcrop"><button class="btn alt" id="pv_crop">✂ Adjust crop</button></div>
+<div class="pvcrop"><button class="btn alt" id="pv_crop">✂ Adjust crop</button><div class="pvz"><button class="btn alt" id="pv_zout" aria-label="Zoom out">−</button><button class="btn alt" id="pv_zfit">Fit</button><button class="btn alt" id="pv_zin" aria-label="Zoom in">+</button></div></div>
 <div class="pvbar" id="pv_new"><button class="btn alt" id="pv_retake">↺ Retake</button><button class="btn" id="pv_next">+ Next page</button><button class="btn go" id="pv_done">✓ Done</button></div>
 <div class="pvbar hide" id="pv_old"><button class="btn alt" id="pv_del" style="color:var(--red)">Delete page</button><button class="btn" id="pv_close">Close</button></div></div>
 <div id="cr" class="hide"><div class="pvtop"><b>Adjust crop</b><span>Drag the 4 yellow corners onto the corners of the page</span></div>
@@ -1239,7 +1240,39 @@ function showPreview(i, fresh) {
   $('pv_t').textContent = 'Page ' + (i + 1) + ' of ' + oPages.length;
   $('pv_h').textContent = fresh ? 'Zoom in and check the text is clear' : '';
   $('pv_new').classList.toggle('hide', !fresh); $('pv_old').classList.toggle('hide', !!fresh);
-  $('pv').classList.remove('hide'); $('pv').querySelector('.pvimg').scrollTop = 0;
+  $('pv').classList.remove('hide'); pvZoom(1);
+}
+/* preview zoom: + / − / Fit buttons, two-finger pinch, double-tap */
+let pvZ = 1;
+function pvZoom(z, fx, fy) {
+  const box = $('pv').querySelector('.pvimg'), img = $('pv_img'), r = box.getBoundingClientRect();
+  if (fx == null) { fx = r.width / 2; fy = r.height / 2; }
+  const ox = (box.scrollLeft + fx) / pvZ, oy = (box.scrollTop + fy) / pvZ;   // point under the fingers, in 1x units
+  pvZ = Math.min(6, Math.max(1, z));
+  img.style.width = (pvZ * 100) + '%';
+  box.scrollLeft = ox * pvZ - fx; box.scrollTop = oy * pvZ - fy;
+  $('pv_zfit').textContent = pvZ > 1.01 ? Math.round(pvZ * 100) + '%' : 'Fit';
+}
+$('pv_zin').addEventListener('click', () => pvZoom(pvZ * 1.5));
+$('pv_zout').addEventListener('click', () => pvZoom(pvZ / 1.5));
+$('pv_zfit').addEventListener('click', () => pvZoom(1));
+{
+  const box = $('pv').querySelector('.pvimg'); let pin = null, lastTap = 0;
+  const mid = t => { const r = box.getBoundingClientRect(); return [(t[0].clientX + t[1].clientX) / 2 - r.left, (t[0].clientY + t[1].clientY) / 2 - r.top]; };
+  const gap = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  box.addEventListener('touchstart', e => {
+    if (e.touches.length === 2) { pin = {d: gap(e.touches), z: pvZ}; e.preventDefault(); return; }
+    if (e.touches.length === 1) { const now = Date.now();
+      if (now - lastTap < 300) { const r = box.getBoundingClientRect(); pvZoom(pvZ > 1.01 ? 1 : 2.5, e.touches[0].clientX - r.left, e.touches[0].clientY - r.top); e.preventDefault(); lastTap = 0; }
+      else lastTap = now; }
+  }, {passive: false});
+  box.addEventListener('touchmove', e => {
+    if (!pin || e.touches.length !== 2) return; e.preventDefault();
+    const [mx, my] = mid(e.touches); pvZoom(pin.z * gap(e.touches) / pin.d, mx, my);
+  }, {passive: false});
+  box.addEventListener('touchend', e => { if (e.touches.length < 2) pin = null; });
+  box.addEventListener('dblclick', e => { const r = box.getBoundingClientRect(); pvZoom(pvZ > 1.01 ? 1 : 2.5, e.clientX - r.left, e.clientY - r.top); });
+  box.addEventListener('wheel', e => { if (!e.ctrlKey) return; e.preventDefault(); const r = box.getBoundingClientRect(); pvZoom(pvZ * (e.deltaY < 0 ? 1.15 : 1 / 1.15), e.clientX - r.left, e.clientY - r.top); }, {passive: false});
 }
 function hidePreview() { $('pv').classList.add('hide'); $('pv_img').src = ''; }
 $('o_pages').addEventListener('click', e => { if (e.target.dataset.i != null) showPreview(+e.target.dataset.i, false); });
