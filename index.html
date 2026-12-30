@@ -212,7 +212,7 @@ table.sum tr:nth-child(even) td{background:#f7f9fc}table.sum td.n{text-align:rig
 
   <div class="card" id="o_scancard">
     <h3 id="o_scanh">1. Scan the signed POD</h3>
-    <p style="font-size:13px;color:var(--mut);margin:0 0 8px">Best clarity: take a photo of each page with the phone's own camera (page flat, good light, no shadow), then tap <b>Upload from gallery</b> and select all pages of the bill together, in page order – they become one PDF.</p>
+    <p style="font-size:13px;color:var(--mut);margin:0 0 8px">Best clarity: take a photo of each page with the phone's own camera (page flat, good light, no shadow), then tap <b>Upload from gallery</b> and select the pages together. You can pick several bills at once: the app reads the invoice no on each photo and makes one PDF per invoice (2–3 copies of the same invoice go into one PDF).</p>
     <button class="btn wide" id="o_gal">Upload from gallery (select all pages)</button>
     <input type="file" id="o_gfile" accept="image/*" multiple class="hide">
     <button class="btn alt wide" id="o_cam" style="margin-top:6px">Scan with app camera</button>
@@ -1226,14 +1226,69 @@ $('cr_full').addEventListener('click', () => { const cv = $('cr_cv'); cropQ = [[
 $('cr_cancel').addEventListener('click', () => $('cr').classList.add('hide'));
 $('cr_ok').addEventListener('click', () => {
   const p = oPages[pvIdx];
-  oPages[pvIdx] = finishPage(p.src, cropQ.map(([x, y]) => [x / cropK, y / cropK]), p.bw);
+  oPages[pvIdx] = Object.assign(finishPage(p.src, cropQ.map(([x, y]) => [x / cropK, y / cropK]), p.bw), {join: p.join});
   $('cr').classList.add('hide'); drawPages(); $('pv_img').src = oPages[pvIdx].url;
 });
 
-function drawPages() {
-  $('o_pages').innerHTML = oPages.map((p, i) => '<img src="' + p.url + '" data-i="' + i + '" alt="Page ' + (i + 1) + '" style="width:96px;height:128px;object-fit:contain;background:#fff;border:1px solid var(--line)">').join('') +
-    (oPages.length ? '<p style="font-size:13px;width:100%;margin:4px 0">' + oPages.length + ' page(s) in this PDF. Tap a page to view or delete it.</p>' : '');
+/* ---------- several photos: one PDF per invoice (copies of the same invoice go together) ---------- */
+let readBusy = false;
+async function pumpReads() {               // read the invoice no on each page, one page at a time
+  if (readBusy || oMode !== 'out') return; readBusy = true;
+  try {
+    for (;;) {
+      const p = oPages.find(x => x.inv === undefined); if (!p) break;
+      p.inv = 'reading'; drawPages();
+      p.inv = await readPageInv(p.c).catch(() => null);
+      drawPages();
+    }
+  } finally { readBusy = false; }
 }
+async function readPageInv(c) {
+  const top = document.createElement('canvas'); top.width = c.width; top.height = Math.round(c.height * 0.5);
+  top.getContext('2d').drawImage(c, 0, 0, c.width, top.height, 0, 0, top.width, top.height);
+  const cands = invCands(await ocrText(top)); if (!cands.length) return null;
+  const h = (await run('matchInvoice', {cands})).filter(r => /Invoice no read|PO no read/.test(r.how || ''));
+  return h.length === 1 ? h[0] : null;
+}
+/* bundles in page order: same invoice no -> same PDF; a page whose no could not be read is its own PDF (Unsorted)
+   unless staff tapped "Add to bill above"; an invoice picked by hand puts every page in that one PDF */
+function bundles() {
+  if (oMode !== 'out' || oSel) return oPages.length ? [{inv: oSel, pages: oPages.slice()}] : [];
+  const out = [];
+  oPages.forEach(p => {
+    const inv = p.inv && p.inv !== 'reading' ? p.inv : null;
+    let g = p.join && out.length ? out[out.length - 1] : inv ? out.find(x => x.inv && x.inv.invoice === inv.invoice) : null;
+    if (!g) { g = {inv, pages: [], reading: false}; out.push(g); }
+    g.pages.push(p); if (p.inv === 'reading' || p.inv === undefined) g.reading = true;
+  });
+  return out;
+}
+function drawPages() {
+  const thumb = p => '<img src="' + p.url + '" data-i="' + oPages.indexOf(p) + '" alt="Page ' + (oPages.indexOf(p) + 1) + '" style="width:96px;height:128px;object-fit:contain;background:#fff;border:1px solid var(--line)">';
+  if (oMode !== 'out' || oSel || oPages.length < 2) {
+    $('o_pages').innerHTML = oPages.map(thumb).join('') +
+      (oPages.length ? '<p style="font-size:13px;width:100%;margin:4px 0">' + oPages.length + ' page(s) in this PDF. Tap a page to view or delete it.</p>' : '');
+  } else {
+    const B = bundles();
+    $('o_pages').innerHTML = '<p style="font-size:13px;width:100%;margin:4px 0"><b>' + oPages.length + ' photos → ' + B.length + ' PDF(s)</b>, one per invoice. Pages of the same invoice go into one PDF.</p>' +
+      B.map((g, n) => {
+        const first = g.pages[0], k = oPages.indexOf(first);
+        const head = g.inv ? '<b>' + esc(g.inv.invoice) + '</b>' + (g.inv.store ? ' · ' + esc(g.inv.store) : g.inv.party ? ' · ' + esc(g.inv.party) : '')
+          : g.reading ? '<span style="color:var(--mut)">Reading invoice no…</span>'
+          : '<span style="color:var(--amb)">Invoice no not read – saved as Unsorted</span>';
+        const join = !g.inv && !g.reading && n > 0 && !first.join ? ' <button class="btn alt" data-join="' + k + '" style="padding:4px 8px;min-height:30px;font-size:13px">Add to bill above</button>' : '';
+        const split = first.join ? ' <button class="btn alt" data-split="' + k + '" style="padding:4px 8px;min-height:30px;font-size:13px">Separate</button>' : '';
+        return '<div style="width:100%;border:1px solid var(--line);border-radius:8px;padding:6px;margin:4px 0"><div style="font-size:13px;margin-bottom:4px">PDF ' + (n + 1) + ' (' + g.pages.length + ' page' + (g.pages.length > 1 ? 's' : '') + '): ' + head + join + split + '</div>' +
+          '<div style="display:flex;flex-wrap:wrap;gap:6px">' + g.pages.map(thumb).join('') + '</div></div>';
+      }).join('');
+  }
+  if (oMode === 'out' && !oSel) pumpReads();
+}
+$('o_pages').addEventListener('click', e => {
+  const j = e.target.dataset.join, sp = e.target.dataset.split;
+  if (j != null) { oPages[+j].join = true; drawPages(); }
+  if (sp != null) { oPages[+sp].join = false; drawPages(); }
+});
 let pvIdx = -1;
 function showPreview(i, fresh) {
   pvIdx = i; $('pv_img').src = oPages[i].url;
@@ -1286,7 +1341,7 @@ async function addFiles(files) {
   for (const [n, f] of files.entries()) {
     toast('Cleaning up page ' + (n + 1) + ' of ' + files.length + '…', 30000);
     await new Promise(r => setTimeout(r, 30));
-    try { const p = await scanFile(f); oPages.push(p); drawPages(); if (oPages.length === 1 && oMode === 'out' && !oSel) readInvoice(p.c); }
+    try { const p = await scanFile(f); oPages.push(p); drawPages(); }
     catch (e) { toast('Could not read that photo. Try again.'); }
   }
   toast(oPages.length + ' page(s) ready', 1500);
@@ -1353,7 +1408,6 @@ $('cshot').addEventListener('click', async () => {
   await new Promise(r => setTimeout(r, 30));
   const p = finishPage(hqScale(crop, 3200), null, $('o_bw').checked);
   oPages.push(p); drawPages(); toast(oPages.length + ' page(s)', 800);
-  if (oPages.length === 1 && oMode === 'out' && !oSel) readInvoice(p.c);
   showPreview(oPages.length - 1, true); autoBusy = false;
 });
 $('o_cam').addEventListener('click', docCam);
@@ -1365,10 +1419,10 @@ $('o_gal').addEventListener('click', () => $('o_gfile').click());
 $('o_file').addEventListener('change', e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) addFiles(f); });
 $('o_gfile').addEventListener('change', e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) addFiles(f); });
 
-function makePdf() {
+function makePdf(pages) {
   const J = window.jspdf && window.jspdf.jsPDF; if (!J) throw new Error('PDF maker did not load. Check internet and reopen the app.');
   let doc = null;
-  oPages.forEach(p => {
+  (pages || oPages).forEach(p => {
     const land = p.w > p.h, pw = land ? 297 : 210, ph = land ? 210 : 297, m = 6;
     const r = Math.min((pw - 2 * m) / p.w, (ph - 2 * m) / p.h), w = p.w * r, h = p.h * r;
     if (!doc) doc = new J({unit: 'mm', format: 'a4', orientation: land ? 'l' : 'p', compress: true});
@@ -1388,16 +1442,6 @@ function invCands(t) {
   (T.match(/\b\d{10,14}\b/g) || []).forEach(x => out.add(x));     // PO numbers printed on the invoice
   return [...out].slice(0, 12);
 }
-async function readInvoice(c) {
-  $('o_match').innerHTML = 'Reading the invoice number from the scan…';
-  try {
-    const top = document.createElement('canvas'); top.width = c.width; top.height = Math.round(c.height * 0.5);
-    top.getContext('2d').drawImage(c, 0, 0, c.width, top.height, 0, 0, top.width, top.height);
-    const cands = invCands(await ocrText(top));
-    if (!cands.length) { $('o_match').innerHTML = 'Could not read the invoice number. Tap <b>Pick from recent invoices</b>.'; return; }
-    showHits(await run('matchInvoice', {cands}), 'from scan');
-  } catch (e) { $('o_match').innerHTML = 'Could not check the invoice (' + esc(e.message) + '). Pick from recent invoices.'; }
-}
 function invCard(r) {
   return '<b>' + esc(r.invoice) + '</b> · ' + fmtD(r.date) + '<br>' + esc(r.party) + (r.store ? ' · <b>' + esc(r.store) + '</b>' : '') +
     '<br>₹' + Number(r.amount || 0).toLocaleString('en-IN') + (r.po ? ' · PO ' + esc(r.po) : '') + (r.vehicle ? ' · ' + esc(r.vehicle) : '');
@@ -1406,10 +1450,9 @@ function select(r) {
   oSel = r;
   $('o_match').innerHTML = '<span class="badge">✓ Invoice selected</span>' + (r.how ? ' <span style="font-size:12px;color:var(--mut)">' + esc(r.how) + '</span>' : '') +
     '<div style="margin-top:6px">' + invCard(r) + '</div>';
-  $('o_pick').classList.add('hide'); $('o_typebox').classList.add('hide');
+  $('o_pick').classList.add('hide'); $('o_typebox').classList.add('hide'); drawPages();
 }
 function showHits(hits, why) {
-  if (why === 'from scan') { const h = hits.filter(r => /Invoice no read|PO no read/.test(r.how || '')); if (h.length === 1) oSel = h[0]; return; }   // quiet: no staff step
   if (!hits.length) { $('o_match').innerHTML = 'No matching invoice found ' + why + '. Tap <b>Pick from recent invoices</b> or type it.'; return; }
   if (hits.length === 1) return select(hits[0]);
   oSel = null; window._hits = hits;
@@ -1471,7 +1514,7 @@ $('q_list').addEventListener('click', e => { const u = e.target.dataset.u; if (u
 
 $('o_mode').addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (!b) return; const m = b.dataset.m; oMode = m;
   $('o_scancard').classList.toggle('hide', m === 'pend'); $('o_pend').classList.toggle('hide', m !== 'pend'); if (m === 'pend') { pLock(); if (pPin() && !pRows) pLoad(); }
-  $('o_mode').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+  $('o_mode').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); drawPages();
   $('o_out').classList.toggle('hide', m !== 'out'); $('o_in').classList.toggle('hide', m !== 'in');
   $('o_scanh').textContent = m === 'out' ? '1. Scan the signed POD' : '1. Scan the LR / company invoice (with shortage marked)';
   if (m === 'in') $('brands').innerHTML = [...new Set(M.items.map(r => r[2]).filter(Boolean))].sort().map(b => '<option value="' + esc(b) + '">').join('');
@@ -1481,14 +1524,25 @@ function resetPod() { oPages = []; drawPages(); oSel = null; $('o_match').innerH
 $('o_send').addEventListener('click', async () => {
   if (!oPages.length) return toast('Scan the POD first');
   if (oStatus !== 'Received OK' && !$('o_det').value.trim()) return toast('Write what the store marked short / damaged');
-  $('o_send').disabled = true; toast('Making PDF and uploading…', 90000);
-  try {
-    const S = oSel || {};
-    const r = await run('savePOD', {invoice: S.invoice || '', invDate: S.date || '', party: S.party || '', chain: S.chain || '', store: S.store || '', amount: S.amount || '',
-      po: S.po || '', matchedBy: S.how || 'Not matched – sorted later from the scan', status: oStatus, details: $('o_det').value.trim(), remarks: $('o_rem').value.trim(), staff,
-      pdf: makePdf(), pages: oPages.length});
-    toast('POD saved as PDF (' + oPages.length + ' page) in Drive › POD › ' + r.folder, 5000); if (pRows && oSel) pRows = pRows.filter(x => x.invoice !== oSel.invoice); resetPod();
-  } catch (e) { toast('Not saved. Check internet and try again. ' + e.message, 6000); }
+  if (oPages.some(p => p.inv === undefined || p.inv === 'reading') && !oSel) { toast('Reading the invoice numbers… wait a moment', 2500); return pumpReads(); }
+  const B = bundles(); $('o_send').disabled = true;
+  const done = [], bad = [];
+  for (const [n, g] of B.entries()) {
+    toast('Making PDF ' + (n + 1) + ' of ' + B.length + ' and uploading…', 90000);
+    try {
+      const S = g.inv || {};
+      const r = await run('savePOD', {invoice: S.invoice || '', invDate: S.date || '', party: S.party || '', chain: S.chain || '', store: S.store || '', amount: S.amount || '',
+        po: S.po || '', matchedBy: S.how || 'Not matched – sorted later from the scan', status: oStatus, details: $('o_det').value.trim(), remarks: $('o_rem').value.trim(), staff,
+        pdf: makePdf(g.pages), pages: g.pages.length});
+      done.push(g); if (pRows && S.invoice) pRows = pRows.filter(x => x.invoice !== S.invoice);
+      if (B.length === 1) toast('POD saved as PDF (' + g.pages.length + ' page) in Drive › POD › ' + r.folder, 5000);
+    } catch (e) { bad.push([g, e]); }
+  }
+  if (!bad.length) { if (B.length > 1) toast(B.length + ' PODs saved – one PDF per invoice', 5000); resetPod(); }
+  else {                                     // keep only the pages that did not upload, so staff can retry
+    oPages = bad.flatMap(([g]) => g.pages); drawPages();
+    toast(done.length + ' saved, ' + bad.length + ' not saved. Check internet and tap Save again. ' + bad[0][1].message, 7000);
+  }
   $('o_send').disabled = false;
 });
 
